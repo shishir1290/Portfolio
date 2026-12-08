@@ -112,8 +112,8 @@ const projects = [
     category: "Web App / Peer-to-Peer Sharing",
     description:
       "A browser-based file-sharing experience designed to make sending files between devices simple, fast, and convenient without relying on a traditional cloud-drive workflow.",
-    image: "https://image.thum.io/get/width/1400/crop/850/https://peerdrops.vercel.app",
-    url: "https://peerdrops.vercel.app",
+    image: "https://image.thum.io/get/width/1400/crop/850/https://shishir-developer.cloud",
+    url: "https://shishir-developer.cloud",
     technologies: ["Next.js", "React", "TypeScript", "Tailwind CSS", "WebRTC"],
     highlights: [
       "Simple file-sharing experience across devices",
