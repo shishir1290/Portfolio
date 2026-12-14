@@ -37,14 +37,14 @@ export function PortfolioExperience() {
       />
 
       {/* Single Floating Switch Button to Original Portfolio */}
-      <div className="fixed right-5 top-5 z-40">
+      <div className="fixed right-3 top-3 z-40 sm:right-5 sm:top-5">
         <button
           type="button"
           onClick={() => setViewMode("classic")}
-          className="glass-panel inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-xs font-semibold text-[var(--text-main)] shadow-[0_10px_30px_rgba(5,8,22,0.25)] backdrop-blur-md transition hover:scale-105 hover:border-[#06B6D4]/60"
+          className="glass-panel inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-[11px] font-semibold text-[var(--text-main)] shadow-[0_10px_30px_rgba(5,8,22,0.25)] backdrop-blur-md transition hover:scale-105 hover:border-[#06B6D4]/60 sm:gap-2 sm:px-4 sm:py-2.5 sm:text-xs"
         >
           <Layers size={14} className="text-[#06B6D4]" />
-          Classic Portfolio
+          <span>Classic Portfolio</span>
         </button>
       </div>
 

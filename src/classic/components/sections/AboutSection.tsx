@@ -26,7 +26,7 @@ export default function AboutSection() {
     <section
       id="about"
       ref={sectionRef}
-      className="relative py-32 overflow-hidden"
+      className="relative py-16 sm:py-24 lg:py-32 overflow-hidden"
     >
       {/* Background accent */}
       <div
@@ -40,7 +40,7 @@ export default function AboutSection() {
       <div className="max-w-7xl mx-auto px-6">
         {/* Section header */}
         <div
-          className={`mb-20 transition-all duration-700 ${visible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-8"}`}
+          className={`mb-12 sm:mb-20 transition-all duration-700 ${visible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-8"}`}
         >
           <p
             className="text-primary text-xs tracking-[0.4em] mb-3"
@@ -101,7 +101,7 @@ export default function AboutSection() {
             </div>
 
             {/* Personal info grid */}
-            <div className="mt-10 grid grid-cols-2 gap-4">
+            <div className="mt-10 grid grid-cols-1 sm:grid-cols-2 gap-4">
               {[
                 { label: "Location", value: "Konabari, Gazipur, Bangladesh" },
                 { label: "Email", value: "shishir1290@gmail.com" },
@@ -122,13 +122,13 @@ export default function AboutSection() {
                   >
                     {item.label.toUpperCase()}
                   </p>
-                  <p className="text-white/70 text-sm">{item.value}</p>
+                  <p className="text-white/70 text-sm break-words">{item.value}</p>
                 </div>
               ))}
             </div>
 
             {/* CTA */}
-            <div className="mt-10 flex gap-4">
+            <div className="mt-10 flex flex-wrap gap-3 sm:gap-4">
               <a
                 href="/#contact"
                 onClick={(e) => {

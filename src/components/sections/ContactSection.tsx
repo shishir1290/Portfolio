@@ -56,9 +56,9 @@ export function ContactSection() {
   };
 
   return (
-    <section id="contact" className="relative py-24">
+    <section id="contact" className="relative py-12 sm:py-20 lg:py-24">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="mb-12 max-w-2xl space-y-3">
+        <div className="mb-8 max-w-2xl space-y-3 sm:mb-12">
           <p className="font-display text-xs font-semibold uppercase tracking-[0.3em] text-[#06B6D4]">
             05 / CONTACT
           </p>
@@ -76,14 +76,14 @@ export function ContactSection() {
           <div className="space-y-4 lg:col-span-5">
             <a
               href={`mailto:${PERSONAL_INFO.email}`}
-              className="glass-panel flex items-center gap-4 rounded-2xl p-5 transition hover:border-[#06B6D4]/50"
+              className="glass-panel flex items-center gap-4 rounded-2xl p-4 transition hover:border-[#06B6D4]/50 sm:p-5"
             >
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#06B6D4]/15 text-[#06B6D4]">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#06B6D4]/15 text-[#06B6D4] sm:h-12 sm:w-12">
                 <Mail size={20} />
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs uppercase tracking-wider text-[var(--text-secondary)]">Email</p>
-                <p className="font-display text-sm font-semibold text-[var(--text-main)]">
+                <p className="break-all font-display text-xs font-semibold text-[var(--text-main)] sm:text-sm">
                   {PERSONAL_INFO.email}
                 </p>
               </div>
@@ -142,7 +142,7 @@ export function ContactSection() {
           <form
             onSubmit={handleSubmit(onSubmit)}
             noValidate
-            className="glass-panel space-y-5 rounded-3xl p-6 sm:p-8 lg:col-span-7"
+            className="glass-panel space-y-5 rounded-3xl p-5 sm:p-8 lg:col-span-7"
           >
             <div className="grid gap-5 sm:grid-cols-2">
               <div>

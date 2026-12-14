@@ -13,7 +13,21 @@ import {
 } from "@react-three/drei";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import * as THREE from "three";
-import { Mail, Github, Linkedin, FileDown, User, FolderKanban, Cpu } from "lucide-react";
+import {
+  Mail,
+  Github,
+  Linkedin,
+  FileDown,
+  User,
+  FolderKanban,
+  Cpu,
+  Sun,
+  Moon,
+  Home,
+  Briefcase,
+  GraduationCap,
+  X,
+} from "lucide-react";
 import type { ProjectItem } from "@/data/portfolio";
 import { PERSONAL_INFO } from "@/data/portfolio";
 import { AboutSection } from "@/components/sections/AboutSection";
@@ -32,7 +46,8 @@ export type StudioStation =
   | "contact"
   | "frame-left"
   | "frame-center"
-  | "frame-right";
+  | "frame-right"
+  | "frame-certificate";
 
 const HOME_CAMERA = {
   pos: [4.6, 2.65, 5.7] as [number, number, number],
@@ -47,7 +62,10 @@ const MONITOR_CAMERA = {
 };
 
 // Wall frames are inside the desk group [0.75, 0, -1.1] at local z = -0.95 (world z = -2.05)
-const FRAME_CAMERAS: Record<"frame-left" | "frame-center" | "frame-right", { pos: [number, number, number]; target: [number, number, number] }> = {
+const FRAME_CAMERAS: Record<
+  "frame-left" | "frame-center" | "frame-right" | "frame-certificate",
+  { pos: [number, number, number]; target: [number, number, number] }
+> = {
   "frame-left": {
     pos: [-0.15, 1.98, -0.85],
     target: [-0.15, 1.98, -2.05],
@@ -60,37 +78,92 @@ const FRAME_CAMERAS: Record<"frame-left" | "frame-center" | "frame-right", { pos
     pos: [1.65, 1.98, -0.85],
     target: [1.65, 1.98, -2.05],
   },
+  "frame-certificate": {
+    pos: [2.5, 2.0, -0.82],
+    target: [2.5, 2.0, -2.05],
+  },
 };
 
-function getCameraPreset(station: StudioStation) {
-  if (station === "home") return HOME_CAMERA;
-  if (station === "frame-left" || station === "frame-center" || station === "frame-right") {
-    return FRAME_CAMERAS[station];
+function getCameraPreset(station: StudioStation, aspect: number) {
+  const isPortrait = aspect < 0.95;
+
+  if (station === "home") {
+    if (isPortrait) {
+      const pullback = Math.min(2.1, Math.max(1.25, 0.92 / Math.max(0.42, aspect)));
+      return {
+        pos: [2.4 * pullback * 0.65, 2.55 + 0.45 * pullback, 5.1 * pullback] as [number, number, number],
+        target: [0.15, 1.05, -0.65] as [number, number, number],
+      };
+    }
+    if (aspect < 1.2) {
+      return {
+        pos: [5.3, 2.95, 6.8] as [number, number, number],
+        target: [0.0, 1.0, -0.45] as [number, number, number],
+      };
+    }
+    return HOME_CAMERA;
+  }
+
+  if (
+    station === "frame-left" ||
+    station === "frame-center" ||
+    station === "frame-right" ||
+    station === "frame-certificate"
+  ) {
+    const base = FRAME_CAMERAS[station];
+    if (isPortrait) {
+      return {
+        pos: [base.pos[0], base.pos[1], -0.15] as [number, number, number],
+        target: base.target,
+      };
+    }
+    return base;
+  }
+
+  if (isPortrait) {
+    return {
+      pos: [0.75, 1.42, 0.95] as [number, number, number],
+      target: MONITOR_CAMERA.target,
+    };
   }
   return MONITOR_CAMERA;
 }
 
 function CameraRig({
   station,
+  aspect,
+  fov,
   controlsRef,
   transitioningRef,
 }: {
   station: StudioStation;
+  aspect: number;
+  fov: number;
   controlsRef: React.RefObject<OrbitControlsImpl | null>;
   transitioningRef: React.MutableRefObject<boolean>;
 }) {
   const { camera } = useThree();
-  const desiredPos = useMemo(() => new THREE.Vector3(...HOME_CAMERA.pos), []);
-  const desiredTarget = useMemo(() => new THREE.Vector3(...HOME_CAMERA.target), []);
+  const initialPreset = useMemo(() => getCameraPreset("home", aspect), []);
+  const desiredPos = useMemo(() => new THREE.Vector3(...initialPreset.pos), [initialPreset]);
+  const desiredTarget = useMemo(() => new THREE.Vector3(...initialPreset.target), [initialPreset]);
   const prevStation = useRef<StudioStation>(station);
   const initialized = useRef(false);
 
   useEffect(() => {
+    if (camera instanceof THREE.PerspectiveCamera && camera.fov !== fov) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    }
+  }, [camera, fov]);
+
+  useEffect(() => {
+    const preset = getCameraPreset(station, aspect);
+
     if (!initialized.current) {
       initialized.current = true;
-      camera.position.set(...HOME_CAMERA.pos);
+      camera.position.set(...preset.pos);
       if (controlsRef.current) {
-        controlsRef.current.target.set(...HOME_CAMERA.target);
+        controlsRef.current.target.set(...preset.target);
         controlsRef.current.update();
       }
       return;
@@ -98,12 +171,11 @@ function CameraRig({
 
     if (prevStation.current !== station) {
       prevStation.current = station;
-      const preset = getCameraPreset(station);
       desiredPos.set(...preset.pos);
       desiredTarget.set(...preset.target);
       transitioningRef.current = true;
     }
-  }, [station, camera, controlsRef, desiredPos, desiredTarget, transitioningRef]);
+  }, [station, aspect, camera, controlsRef, desiredPos, desiredTarget, transitioningRef]);
 
   useFrame((_, delta) => {
     if (!transitioningRef.current) return;
@@ -294,17 +366,20 @@ function MonitorScreenContent({
   onSelectStation,
   onSelectProject,
   lampOn,
+  isMobile,
 }: {
   station: StudioStation;
   onSelectStation: (s: StudioStation) => void;
   onSelectProject: (p: ProjectItem) => void;
   lampOn: boolean;
+  isMobile: boolean;
 }) {
   const isHomeOrFrame =
     station === "home" ||
     station === "frame-left" ||
     station === "frame-center" ||
-    station === "frame-right";
+    station === "frame-right" ||
+    station === "frame-certificate";
 
   return (
     <Html
@@ -424,6 +499,19 @@ function MonitorScreenContent({
               />
             </div>
           </div>
+        ) : isMobile ? (
+          <div
+            className={`flex h-full w-full flex-col items-center justify-center gap-3 px-8 text-center ${
+              lampOn ? "bg-slate-50 text-slate-900" : "bg-[#050816] text-white"
+            }`}
+          >
+            <p className="font-display text-xs font-bold uppercase tracking-[0.28em] text-[#06B6D4]">
+              SHISHIR.OS // {station.toUpperCase()}
+            </p>
+            <p className="font-display text-2xl font-bold">
+              Active in Mobile View
+            </p>
+          </div>
         ) : (
           <>
             {/* Monitor OS Top Bar */}
@@ -521,10 +609,11 @@ function WallPortraitFrames({
   activeStation: StudioStation;
   onSelectStation: (s: StudioStation) => void;
 }) {
-  const [ceremonyTex, blazerTex, githubTex] = useTexture([
+  const [ceremonyTex, blazerTex, githubTex, certificateTex] = useTexture([
     "/images/profile/shishir-ceremony.jpg",
     "/images/profile/shishir-blazer.jpg",
     "/images/profile/shishir-github.png",
+    "/images/profile/pakiza-certificate.jpg",
   ]);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
 
@@ -536,7 +625,7 @@ function WallPortraitFrames({
   }, [hoveredId]);
 
   const frames: {
-    id: "frame-left" | "frame-center" | "frame-right";
+    id: "frame-left" | "frame-center" | "frame-right" | "frame-certificate";
     tex: THREE.Texture;
     pos: [number, number, number];
     border: string;
@@ -562,6 +651,13 @@ function WallPortraitFrames({
       pos: [0.9, 1.98, -0.95],
       border: "#A855F7",
       size: getFrameSize(githubTex, 0.48, 0.7),
+    },
+    {
+      id: "frame-certificate",
+      tex: certificateTex,
+      pos: [1.75, 2.0, -0.95],
+      border: "#F59E0B",
+      size: getFrameSize(certificateTex, 0.56, 0.5),
     },
   ];
 
@@ -610,12 +706,14 @@ function StudioRoom({
   onSelectProject,
   lampOn,
   onToggleLamp,
+  isMobile,
 }: {
   activeStation: StudioStation;
   onSelectStation: (s: StudioStation) => void;
   onSelectProject: (p: ProjectItem) => void;
   lampOn: boolean;
   onToggleLamp: () => void;
+  isMobile: boolean;
 }) {
   const orbRef = useRef<THREE.Mesh>(null);
   const ropeRef = useRef<THREE.Group>(null);
@@ -916,6 +1014,7 @@ function StudioRoom({
             onSelectStation={onSelectStation}
             onSelectProject={onSelectProject}
             lampOn={lampOn}
+            isMobile={isMobile}
           />
         </group>
 
@@ -1072,6 +1171,20 @@ function StudioRoom({
   );
 }
 
+const MOBILE_NAV_ITEMS: {
+  id: StudioStation;
+  label: string;
+  icon: React.ComponentType<{ size?: number; className?: string }>;
+}[] = [
+  { id: "home", label: "Room", icon: Home },
+  { id: "about", label: "About", icon: User },
+  { id: "skills", label: "Skills", icon: Cpu },
+  { id: "projects", label: "Works", icon: FolderKanban },
+  { id: "experience", label: "Work", icon: Briefcase },
+  { id: "education", label: "Edu", icon: GraduationCap },
+  { id: "contact", label: "Contact", icon: Mail },
+];
+
 export function PortfolioWorld3D({
   activeStation,
   onSelectStation,
@@ -1085,22 +1198,48 @@ export function PortfolioWorld3D({
 }) {
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
   const transitioningRef = useRef(false);
-  const [isMobile, setIsMobile] = useState(false);
+  const [viewport, setViewport] = useState({ width: 1280, height: 800 });
   const [lampOn, setLampOn] = useState(false);
 
   useEffect(() => {
-    setIsMobile(window.innerWidth < 768);
+    const updateViewport = () => {
+      setViewport({
+        width: window.innerWidth,
+        height: window.innerHeight,
+      });
+    };
+    updateViewport();
+    window.addEventListener("resize", updateViewport);
+    window.addEventListener("orientationchange", updateViewport);
+    return () => {
+      window.removeEventListener("resize", updateViewport);
+      window.removeEventListener("orientationchange", updateViewport);
+    };
   }, []);
 
   useEffect(() => {
     document.documentElement.classList.toggle("light", lampOn);
   }, [lampOn]);
 
+  const isMobile = viewport.width < 768;
+  const aspect = viewport.width / Math.max(1, viewport.height);
+  const isPortrait = aspect < 0.95;
+  const fov = isPortrait ? 58 : isMobile ? 52 : 44;
+  const initialCamera = useMemo(() => getCameraPreset("home", aspect), [aspect]);
+
+  const isMonitorPage =
+    activeStation === "about" ||
+    activeStation === "skills" ||
+    activeStation === "experience" ||
+    activeStation === "education" ||
+    activeStation === "projects" ||
+    activeStation === "contact";
+
   return (
     <div className={`fixed inset-0 z-0 transition-colors duration-300 ${lampOn ? "bg-[#e2e8f0]" : "bg-[#050816]"}`}>
       <Canvas
         shadows={!isMobile}
-        camera={{ position: HOME_CAMERA.pos, fov: isMobile ? 54 : 44 }}
+        camera={{ position: initialCamera.pos, fov }}
         dpr={isMobile ? [1, 1.25] : [1, 1.75]}
         gl={{ antialias: true, powerPreference: "high-performance" }}
         onPointerMissed={() => {
@@ -1147,6 +1286,7 @@ export function PortfolioWorld3D({
             onSelectProject={onSelectProject}
             lampOn={lampOn}
             onToggleLamp={() => setLampOn((prev) => !prev)}
+            isMobile={isMobile}
           />
         </group>
 
@@ -1161,6 +1301,8 @@ export function PortfolioWorld3D({
 
         <CameraRig
           station={activeStation}
+          aspect={aspect}
+          fov={fov}
           controlsRef={controlsRef}
           transitioningRef={transitioningRef}
         />
@@ -1177,11 +1319,11 @@ export function PortfolioWorld3D({
           enablePan
           enableZoom
           enableRotate
-          zoomToCursor
+          zoomToCursor={!isMobile}
           screenSpacePanning
-          panSpeed={1.2}
+          panSpeed={isMobile ? 0.9 : 1.2}
           minDistance={0.9}
-          maxDistance={9.5}
+          maxDistance={isPortrait ? 16 : 9.5}
           minPolarAngle={0.35}
           maxPolarAngle={Math.PI / 2 - 0.06}
           minAzimuthAngle={-Math.PI / 2.2}
@@ -1191,6 +1333,149 @@ export function PortfolioWorld3D({
           }}
         />
       </Canvas>
+
+      {/* Mobile Top-Left Lamp & Room Indicator */}
+      {isMobile && !isMonitorPage && (
+        <div className="fixed left-3 top-3 z-30 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setLampOn((prev) => !prev)}
+            aria-label={lampOn ? "Turn off studio lamp" : "Turn on studio lamp"}
+            className="glass-panel inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-[11px] font-semibold text-[var(--text-main)] shadow-lg backdrop-blur-md"
+          >
+            {lampOn ? (
+              <Sun size={14} className="text-amber-500" />
+            ) : (
+              <Moon size={14} className="text-[#06B6D4]" />
+            )}
+            <span>{lampOn ? "Light" : "Dark"}</span>
+          </button>
+          {activeStation !== "home" && (
+            <button
+              type="button"
+              onClick={() => onSelectStation("home")}
+              className="glass-panel inline-flex items-center gap-1 rounded-full px-3 py-2 text-[11px] font-semibold text-[#06B6D4] shadow-lg backdrop-blur-md"
+            >
+              ← Room
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Mobile Quick-Navigation Dock for 3D Studio */}
+      {isMobile && !isMonitorPage && (
+        <nav
+          aria-label="3D Studio Navigation"
+          className="fixed bottom-3 left-3 right-3 z-30 flex items-center justify-between gap-1 overflow-x-auto rounded-2xl border border-white/15 bg-[#050816]/85 p-1.5 shadow-[0_12px_35px_rgba(0,0,0,0.45)] backdrop-blur-xl"
+        >
+          {MOBILE_NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active = activeStation === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onSelectStation(item.id)}
+                className={`flex min-w-[46px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1.5 text-[10px] font-semibold transition ${
+                  active
+                    ? "bg-gradient-to-r from-[#6366F1] to-[#06B6D4] text-white shadow-md"
+                    : "text-[#94A3B8] hover:text-white"
+                }`}
+              >
+                <Icon size={15} />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      )}
+
+      {/* Mobile Responsive OS Sheet (Preserves 3D Camera Zoom Behind) */}
+      {isMobile && isMonitorPage && (
+        <div
+          className={`fixed inset-x-2 bottom-2 top-14 z-30 flex flex-col overflow-hidden rounded-2xl border shadow-[0_20px_60px_rgba(0,0,0,0.6)] backdrop-blur-xl transition-colors duration-300 ${
+            lampOn
+              ? "border-indigo-300 bg-white/95 text-slate-900"
+              : "border-[#06B6D4]/40 bg-[#050816]/95 text-[#F8FAFC]"
+          }`}
+        >
+          {/* Mobile OS Top Bar */}
+          <div
+            className={`flex shrink-0 items-center justify-between border-b px-3 py-2.5 ${
+              lampOn ? "border-slate-200 bg-slate-100" : "border-white/10 bg-[#0B1020]"
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full bg-rose-500" />
+              <span className="h-2 w-2 rounded-full bg-amber-400" />
+              <span className="h-2 w-2 rounded-full bg-emerald-400" />
+              <span
+                className={`ml-1 font-display text-[11px] font-bold uppercase tracking-widest ${
+                  lampOn ? "text-indigo-600" : "text-[#06B6D4]"
+                }`}
+              >
+                SHISHIR.OS // {activeStation.toUpperCase()}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => onSelectStation("home")}
+              aria-label="Back to 3D Room"
+              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                lampOn
+                  ? "border-indigo-300 bg-indigo-50 text-indigo-700"
+                  : "border-[#06B6D4]/50 bg-[#06B6D4]/15 text-[#06B6D4]"
+              }`}
+            >
+              <X size={13} />
+              3D Room
+            </button>
+          </div>
+
+          {/* Scrollable Station Tabs */}
+          <div
+            className={`flex shrink-0 items-center gap-1.5 overflow-x-auto border-b px-3 py-2 ${
+              lampOn ? "border-slate-200 bg-slate-50" : "border-white/10 bg-[#080d1a]"
+            }`}
+          >
+            {(
+              [
+                "about",
+                "skills",
+                "experience",
+                "education",
+                "projects",
+                "contact",
+              ] as StudioStation[]
+            ).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => onSelectStation(tab)}
+                className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold capitalize transition ${
+                  activeStation === tab
+                    ? "bg-[#6366F1] text-white"
+                    : lampOn
+                      ? "text-slate-600 hover:bg-slate-200"
+                      : "text-[#94A3B8] hover:bg-white/10 hover:text-white"
+                }`}
+              >
+                {tab === "projects" ? "works" : tab}
+              </button>
+            ))}
+          </div>
+
+          {/* Native Touch-Scrollable Section Content */}
+          <div className="flex-1 overflow-y-auto overscroll-contain px-2 py-2 [&>section]:py-6">
+            {activeStation === "about" && <AboutSection />}
+            {activeStation === "skills" && <SkillsSection />}
+            {activeStation === "experience" && <JourneySection mode="experience" inMonitor />}
+            {activeStation === "education" && <JourneySection mode="education" inMonitor />}
+            {activeStation === "projects" && <ProjectsSection onSelectProject={onSelectProject} />}
+            {activeStation === "contact" && <ContactSection />}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

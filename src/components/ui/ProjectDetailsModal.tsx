@@ -19,7 +19,7 @@ export function ProjectDetailsModal({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[90] flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+          className="fixed inset-0 z-[90] flex items-center justify-center bg-black/80 p-3 backdrop-blur-md sm:p-4"
           onClick={onClose}
         >
           <motion.div
@@ -30,7 +30,7 @@ export function ProjectDetailsModal({
             role="dialog"
             aria-modal="true"
             aria-labelledby="modal-project-title"
-            className="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-white/20 bg-[#0B1020]/95 p-6 text-[#F8FAFC] shadow-[0_25px_80px_rgba(0,0,0,0.85)] sm:p-8"
+            className="relative max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-white/20 bg-[#0B1020]/95 p-5 text-[#F8FAFC] shadow-[0_25px_80px_rgba(0,0,0,0.85)] sm:p-8"
           >
             <button
               type="button"

@@ -100,7 +100,7 @@ export default function HeroSection() {
               <div className="flex items-center gap-2 px-3 py-1.5 border border-primary/30 bg-primary/5 rounded-sm">
                 <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
                 <span
-                  className="text-primary text-xs tracking-widest"
+                  className="text-primary text-[10px] sm:text-xs tracking-wider sm:tracking-widest"
                   style={{ fontFamily: "Space Mono, monospace" }}
                 >
                   OPEN TO FULL-TIME ROLES · DUBAI RELOCATION
@@ -117,7 +117,7 @@ export default function HeroSection() {
                 HELLO, I&apos;M
               </p>
               <h1
-                className="text-5xl sm:text-6xl lg:text-7xl font-bold leading-none mb-4"
+                className="text-4xl sm:text-6xl lg:text-7xl font-bold leading-none mb-4"
                 style={{ fontFamily: "Bebas Neue, sans-serif" }}
               >
                 <span className="block text-white">MD SADMANUR</span>
@@ -184,7 +184,7 @@ export default function HeroSection() {
             </div>
 
             {/* Quick Stats */}
-            <div className="flex gap-8">
+            <div className="flex flex-wrap gap-6 sm:gap-8">
               {[
                 { value: getYearsExperience(), label: "Years Experience" },
                 { value: "10+", label: "Technologies" },
@@ -212,7 +212,7 @@ export default function HeroSection() {
           <div
             className={`relative flex items-center justify-center transition-all duration-1000 delay-300 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-10"}`}
           >
-            <div className="relative w-80 h-80 lg:w-[450px] lg:h-[450px]">
+            <div className="relative w-64 h-64 sm:w-80 sm:h-80 lg:w-[450px] lg:h-[450px]">
               {/* Outer ring */}
               <div
                 className="absolute inset-0 rounded-full border border-primary/10 animate-pulse-slow"
@@ -234,7 +234,7 @@ export default function HeroSection() {
                 { label: "WebRTC", top: "15%", right: "5%", color: "#00f5d4", duration: "5s", delay: "1.5s" },
                 { label: "Next.js", bottom: "20%", left: "0%", color: "#fff", duration: "7s", delay: "0.5s" },
                 { label: "Socket.io", bottom: "3%", right: "20%", color: "#ff6b8b", duration: "5.5s", delay: "1s" },
-                { label: "Golang", top: "50%", right: "-6%", color: "#0ac2f0ff", duration: "10s", delay: "1s" },
+                { label: "Golang", top: "50%", right: "0%", color: "#0ac2f0ff", duration: "10s", delay: "1s" },
               ].map((badge) => (
                 <div
                   key={badge.label}

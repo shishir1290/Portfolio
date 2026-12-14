@@ -70,7 +70,7 @@ function TimelineHelix({
               style={{ pointerEvents: "none" }}
             >
               <div
-                className={`w-40 rounded-xl border px-3 py-1.5 text-left backdrop-blur-md transition ${
+                className={`w-32 rounded-xl border px-2.5 py-1.5 text-left backdrop-blur-md transition sm:w-40 sm:px-3 ${
                   isActive
                     ? "border-white/30 bg-[#0B1020]/95 shadow-[0_0_20px_rgba(99,102,241,0.45)]"
                     : "border-white/10 bg-[#050816]/80 opacity-75"
@@ -96,16 +96,28 @@ export function JourneyScene({
   activeId: string;
   onSelect: (id: string) => void;
 }) {
+  const [isMobile, setIsMobile] = React.useState(false);
+
+  React.useEffect(() => {
+    const check = () => setIsMobile(window.innerWidth < 640);
+    check();
+    window.addEventListener("resize", check);
+    return () => window.removeEventListener("resize", check);
+  }, []);
+
   return (
-    <div className="relative h-[420px] w-full overflow-hidden rounded-3xl border border-white/10 bg-[#0B1020]/60 lg:h-[520px]">
-      <Canvas camera={{ position: [0, 0, 5.2], fov: 46 }} dpr={[1, 1.5]}>
+    <div className="relative h-[340px] w-full overflow-hidden rounded-3xl border border-white/10 bg-[#0B1020]/60 sm:h-[420px] lg:h-[520px]">
+      <Canvas
+        camera={{ position: [0, 0, isMobile ? 6.0 : 5.2], fov: isMobile ? 50 : 46 }}
+        dpr={isMobile ? [1, 1.25] : [1, 1.5]}
+      >
         <ambientLight intensity={0.6} />
         <pointLight position={[4, 4, 4]} intensity={1.6} color="#06B6D4" />
         <pointLight position={[-4, -3, 3]} intensity={1.4} color="#A855F7" />
         <TimelineHelix activeId={activeId} onSelect={onSelect} />
       </Canvas>
-      <div className="pointer-events-none absolute bottom-3 left-0 right-0 text-center text-[11px] uppercase tracking-widest text-[#94A3B8]">
-        Hover or click a glowing node to inspect milestone
+      <div className="pointer-events-none absolute bottom-3 left-0 right-0 px-2 text-center text-[10px] uppercase tracking-widest text-[#94A3B8] sm:text-[11px]">
+        Tap a glowing node to inspect milestone
       </div>
     </div>
   );

@@ -10,9 +10,9 @@ export function AboutSection() {
   const [expanded, setExpanded] = useState(false);
 
   return (
-    <section id="about" className="relative py-24">
+    <section id="about" className="relative py-12 sm:py-20 lg:py-24">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="mb-12 space-y-2">
+        <div className="mb-8 space-y-2 sm:mb-12">
           <p className="font-display text-xs font-semibold uppercase tracking-[0.3em] text-[#06B6D4]">
             01 / ABOUT ME
           </p>
@@ -21,7 +21,7 @@ export function AboutSection() {
           </h2>
         </div>
 
-        <div className="grid items-center gap-12 lg:grid-cols-12">
+        <div className="grid items-center gap-8 lg:grid-cols-12 lg:gap-12">
           {/* Left: 3D Tilted Profile Glass Frame */}
           <motion.div
             initial={{ opacity: 0, x: -24 }}

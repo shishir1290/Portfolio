@@ -61,7 +61,7 @@ export default function SkillsSection() {
     <section
       id="skills"
       ref={sectionRef}
-      className="relative py-32 overflow-hidden"
+      className="relative py-16 sm:py-24 lg:py-32 overflow-hidden"
     >
       {/* Background */}
       <div
@@ -76,7 +76,7 @@ export default function SkillsSection() {
       <div className="max-w-7xl mx-auto px-6">
         {/* Header */}
         <div
-          className={`mb-20 transition-all duration-700 ${visible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-8"}`}
+          className={`mb-12 sm:mb-20 transition-all duration-700 ${visible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-8"}`}
         >
           <p
             className="text-primary text-xs tracking-[0.4em] mb-3"

@@ -49,7 +49,7 @@ export default function ExperienceSection() {
     <section
       id="experience"
       ref={sectionRef}
-      className="relative py-32 overflow-hidden"
+      className="relative py-16 sm:py-24 lg:py-32 overflow-hidden"
     >
       <div
         className="absolute top-0 left-0 w-1/3 h-full pointer-events-none"
@@ -62,7 +62,7 @@ export default function ExperienceSection() {
       <div className="max-w-7xl mx-auto px-6">
         {/* Header */}
         <div
-          className={`mb-20 transition-all duration-700 ${visible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-8"}`}
+          className={`mb-12 sm:mb-20 transition-all duration-700 ${visible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-8"}`}
         >
           <p
             className="text-primary text-xs tracking-[0.4em] mb-3"
@@ -94,7 +94,7 @@ export default function ExperienceSection() {
             {experiences.map((exp, i) => (
               <div
                 key={i}
-                className={`relative pl-8 lg:pl-24 transition-all duration-700 ${
+                className={`relative pl-6 sm:pl-8 lg:pl-24 transition-all duration-700 ${
                   visible ? "opacity-100 translate-x-0" : "opacity-0 -translate-x-8"
                 }`}
                 style={{ transitionDelay: `${i * 200}ms` }}
@@ -109,7 +109,7 @@ export default function ExperienceSection() {
                   }}
                 />
 
-                <div className="glass-card p-8 rounded-sm">
+                <div className="glass-card p-5 sm:p-8 rounded-sm">
                   <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4 mb-6">
                     <div>
                       <h3

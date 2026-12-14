@@ -104,17 +104,29 @@ function TechGlobe({ activeCategory, onSelectCategory }: GlobeProps) {
 }
 
 export function SkillsGlobeScene({ activeCategory, onSelectCategory }: GlobeProps) {
+  const [isMobile, setIsMobile] = React.useState(false);
+
+  React.useEffect(() => {
+    const check = () => setIsMobile(window.innerWidth < 640);
+    check();
+    window.addEventListener("resize", check);
+    return () => window.removeEventListener("resize", check);
+  }, []);
+
   return (
-    <div className="relative h-[340px] w-full overflow-hidden rounded-3xl border border-white/10 bg-[#0B1020]/50 sm:h-[420px]">
-      <Canvas camera={{ position: [0, 0, 5.2], fov: 45 }} dpr={[1, 1.5]}>
+    <div className="relative h-[280px] w-full overflow-hidden rounded-3xl border border-white/10 bg-[#0B1020]/50 sm:h-[360px] lg:h-[420px]">
+      <Canvas
+        camera={{ position: [0, 0, isMobile ? 5.9 : 5.2], fov: isMobile ? 48 : 45 }}
+        dpr={isMobile ? [1, 1.25] : [1, 1.5]}
+      >
         <ambientLight intensity={0.6} />
         <pointLight position={[5, 5, 5]} intensity={1.5} color="#06B6D4" />
         <pointLight position={[-5, -3, 3]} intensity={1.2} color="#A855F7" />
         <TechGlobe activeCategory={activeCategory} onSelectCategory={onSelectCategory} />
         <OrbitControls enableZoom={false} enablePan={false} autoRotate={false} />
       </Canvas>
-      <div className="pointer-events-none absolute bottom-3 left-0 right-0 text-center text-[11px] uppercase tracking-widest text-[#94A3B8]">
-        Drag to rotate · Click any node to filter category
+      <div className="pointer-events-none absolute bottom-3 left-0 right-0 px-2 text-center text-[10px] uppercase tracking-widest text-[#94A3B8] sm:text-[11px]">
+        Drag to rotate · Tap any node to filter category
       </div>
     </div>
   );

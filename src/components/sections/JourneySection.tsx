@@ -26,7 +26,7 @@ export function JourneySection({
   const showEducation = mode === "all" || mode === "education";
 
   return (
-    <section id="experience" className="relative py-24">
+    <section id="experience" className="relative py-12 sm:py-20 lg:py-24">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="mb-8 space-y-2">
           <p className="font-display text-xs font-semibold uppercase tracking-[0.3em] text-[#06B6D4]">
@@ -71,10 +71,11 @@ export function JourneySection({
                 <motion.div
                   key={exp.id}
                   onMouseEnter={() => setActiveId(exp.id)}
+                  onClick={() => setActiveId(exp.id)}
                   initial={{ opacity: 0, y: 16 }}
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true, amount: 0.15 }}
-                  className={`glass-panel rounded-3xl p-6 transition duration-300 ${
+                  className={`glass-panel rounded-3xl p-4 transition duration-300 sm:p-6 ${
                     activeId === exp.id
                       ? "border-[#06B6D4]/60 shadow-[0_0_30px_rgba(6,182,212,0.18)]"
                       : ""

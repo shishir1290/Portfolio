@@ -28,7 +28,7 @@ export function ProjectsSection({
   };
 
   return (
-    <section id="projects" className="relative py-24">
+    <section id="projects" className="relative py-12 sm:py-20 lg:py-24">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="mb-10 flex flex-col justify-between gap-4 md:flex-row md:items-end">
           <div className="space-y-2">
@@ -69,7 +69,7 @@ export function ProjectsSection({
               viewport={{ once: true, amount: 0.1 }}
               whileHover={{ y: -4 }}
               transition={{ duration: 0.25 }}
-              className="glass-panel group flex flex-col justify-between rounded-3xl p-5 transition hover:border-[#22D3EE]/60 hover:shadow-[0_15px_45px_rgba(99,102,241,0.2)]"
+              className="glass-panel group flex flex-col justify-between rounded-3xl p-4 transition hover:border-[#22D3EE]/60 hover:shadow-[0_15px_45px_rgba(99,102,241,0.2)] sm:p-5"
             >
               <div>
                 <div className="mb-3 flex items-center justify-between gap-2 text-xs">

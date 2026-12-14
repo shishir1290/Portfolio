@@ -28,7 +28,7 @@ export function SkillsSection() {
       : SKILL_CATEGORIES.filter((c) => c.id === activeCategory);
 
   return (
-    <section id="skills" className="relative py-24">
+    <section id="skills" className="relative py-12 sm:py-20 lg:py-24">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="mb-10 flex flex-col justify-between gap-4 md:flex-row md:items-end">
           <div className="space-y-2">
@@ -121,7 +121,7 @@ export function SkillsSection() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, amount: 0.15 }}
               transition={{ duration: 0.4 }}
-              className="glass-panel rounded-3xl p-6"
+              className="glass-panel rounded-3xl p-4 sm:p-6"
             >
               <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
                 <div>
