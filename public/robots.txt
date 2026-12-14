@@ -1,5 +1,0 @@
-# robots.txt for shishir.click
-User-agent: *
-Allow: /
-
-Sitemap: https://shishir.click/sitemap.xml

@@ -1,0 +1,1196 @@
+"use client";
+
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import {
+  Float,
+  Html,
+  OrbitControls,
+  RoundedBox,
+  Sparkles,
+  Text,
+  useTexture,
+} from "@react-three/drei";
+import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
+import * as THREE from "three";
+import { Mail, Github, Linkedin, FileDown, User, FolderKanban, Cpu } from "lucide-react";
+import type { ProjectItem } from "@/data/portfolio";
+import { PERSONAL_INFO } from "@/data/portfolio";
+import { AboutSection } from "@/components/sections/AboutSection";
+import { SkillsSection } from "@/components/sections/SkillsSection";
+import { JourneySection } from "@/components/sections/JourneySection";
+import { ProjectsSection } from "@/components/sections/ProjectsSection";
+import { ContactSection } from "@/components/sections/ContactSection";
+
+export type StudioStation =
+  | "home"
+  | "about"
+  | "skills"
+  | "experience"
+  | "education"
+  | "projects"
+  | "contact"
+  | "frame-left"
+  | "frame-center"
+  | "frame-right";
+
+const HOME_CAMERA = {
+  pos: [4.6, 2.65, 5.7] as [number, number, number],
+  target: [-0.15, 1.0, -0.35] as [number, number, number],
+};
+
+// Zoom directly into the ultrawide monitor on the desk:
+// Desk is at [0.75, 0, -1.1], Monitor is at [0, 1.42, -0.25] relative to desk => [0.75, 1.42, -1.35]
+const MONITOR_CAMERA = {
+  pos: [0.75, 1.42, 0.28] as [number, number, number],
+  target: [0.75, 1.42, -1.35] as [number, number, number],
+};
+
+// Wall frames are inside the desk group [0.75, 0, -1.1] at local z = -0.95 (world z = -2.05)
+const FRAME_CAMERAS: Record<"frame-left" | "frame-center" | "frame-right", { pos: [number, number, number]; target: [number, number, number] }> = {
+  "frame-left": {
+    pos: [-0.15, 1.98, -0.85],
+    target: [-0.15, 1.98, -2.05],
+  },
+  "frame-center": {
+    pos: [0.75, 2.1, -0.82],
+    target: [0.75, 2.1, -2.05],
+  },
+  "frame-right": {
+    pos: [1.65, 1.98, -0.85],
+    target: [1.65, 1.98, -2.05],
+  },
+};
+
+function getCameraPreset(station: StudioStation) {
+  if (station === "home") return HOME_CAMERA;
+  if (station === "frame-left" || station === "frame-center" || station === "frame-right") {
+    return FRAME_CAMERAS[station];
+  }
+  return MONITOR_CAMERA;
+}
+
+function CameraRig({
+  station,
+  controlsRef,
+  transitioningRef,
+}: {
+  station: StudioStation;
+  controlsRef: React.RefObject<OrbitControlsImpl | null>;
+  transitioningRef: React.MutableRefObject<boolean>;
+}) {
+  const { camera } = useThree();
+  const desiredPos = useMemo(() => new THREE.Vector3(...HOME_CAMERA.pos), []);
+  const desiredTarget = useMemo(() => new THREE.Vector3(...HOME_CAMERA.target), []);
+  const prevStation = useRef<StudioStation>(station);
+  const initialized = useRef(false);
+
+  useEffect(() => {
+    if (!initialized.current) {
+      initialized.current = true;
+      camera.position.set(...HOME_CAMERA.pos);
+      if (controlsRef.current) {
+        controlsRef.current.target.set(...HOME_CAMERA.target);
+        controlsRef.current.update();
+      }
+      return;
+    }
+
+    if (prevStation.current !== station) {
+      prevStation.current = station;
+      const preset = getCameraPreset(station);
+      desiredPos.set(...preset.pos);
+      desiredTarget.set(...preset.target);
+      transitioningRef.current = true;
+    }
+  }, [station, camera, controlsRef, desiredPos, desiredTarget, transitioningRef]);
+
+  useFrame((_, delta) => {
+    if (!transitioningRef.current) return;
+    const step = Math.min(1, delta * 3.8);
+    camera.position.lerp(desiredPos, step);
+    if (controlsRef.current) {
+      controlsRef.current.target.lerp(desiredTarget, step);
+      controlsRef.current.update();
+    }
+    if (camera.position.distanceTo(desiredPos) < 0.025) {
+      transitioningRef.current = false;
+    }
+  });
+
+  return null;
+}
+
+function KeyboardPanRig({
+  controlsRef,
+  transitioningRef,
+}: {
+  controlsRef: React.RefObject<OrbitControlsImpl | null>;
+  transitioningRef: React.MutableRefObject<boolean>;
+}) {
+  const { camera } = useThree();
+  const keys = useRef<Record<string, boolean>>({});
+  const rightVec = useMemo(() => new THREE.Vector3(), []);
+  const upVec = useMemo(() => new THREE.Vector3(), []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      keys.current[e.key.toLowerCase()] = true;
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      keys.current[e.key.toLowerCase()] = false;
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+    };
+  }, []);
+
+  useFrame((_, delta) => {
+    const k = keys.current;
+    const moveX = (k["arrowright"] || k["d"] ? 1 : 0) - (k["arrowleft"] || k["a"] ? 1 : 0);
+    const moveY = (k["arrowup"] || k["w"] ? 1 : 0) - (k["arrowdown"] || k["s"] ? 1 : 0);
+    if (moveX === 0 && moveY === 0) return;
+
+    transitioningRef.current = false;
+    const speed = delta * 2.6;
+    rightVec.setFromMatrixColumn(camera.matrix, 0).multiplyScalar(moveX * speed);
+    upVec.setFromMatrixColumn(camera.matrix, 1).multiplyScalar(moveY * speed);
+
+    camera.position.add(rightVec).add(upVec);
+    if (controlsRef.current) {
+      controlsRef.current.target.add(rightVec).add(upVec);
+      controlsRef.current.update();
+    }
+  });
+
+  return null;
+}
+
+function InteractiveShelfLabel({
+  label,
+  position,
+  color,
+  lightColor,
+  lampOn,
+  active,
+  onClick,
+}: {
+  label: string;
+  position: [number, number, number];
+  color: string;
+  lightColor: string;
+  lampOn: boolean;
+  active: boolean;
+  onClick: () => void;
+}) {
+  const [hovered, setHovered] = useState(false);
+  const displayColor = lampOn ? lightColor : hovered || active ? "#FFFFFF" : color;
+
+  useEffect(() => {
+    document.body.style.cursor = hovered ? "pointer" : "auto";
+    return () => {
+      document.body.style.cursor = "auto";
+    };
+  }, [hovered]);
+
+  return (
+    <group
+      position={position}
+      onPointerOver={(e) => {
+        e.stopPropagation();
+        setHovered(true);
+      }}
+      onPointerOut={() => setHovered(false)}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick();
+      }}
+    >
+      <Text
+        fontSize={0.22}
+        letterSpacing={0.08}
+        color={displayColor}
+        anchorX="center"
+        anchorY="middle"
+      >
+        {label}
+        <meshStandardMaterial
+          color={displayColor}
+          emissive={lampOn ? lightColor : color}
+          emissiveIntensity={lampOn ? (hovered || active ? 0.45 : 0.15) : hovered || active ? 1.8 : 0.9}
+        />
+      </Text>
+    </group>
+  );
+}
+
+function SocialCube({
+  icon,
+  title,
+  position,
+  color,
+  onClick,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  position: [number, number, number];
+  color: string;
+  onClick: () => void;
+}) {
+  const [hovered, setHovered] = useState(false);
+
+  return (
+    <group
+      position={position}
+      scale={hovered ? 1.08 : 1}
+      onPointerOver={(e) => {
+        e.stopPropagation();
+        setHovered(true);
+        document.body.style.cursor = "pointer";
+      }}
+      onPointerOut={() => {
+        setHovered(false);
+        document.body.style.cursor = "auto";
+      }}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick();
+      }}
+    >
+      <RoundedBox args={[0.34, 0.34, 0.34]} radius={0.04} smoothness={4}>
+        <meshStandardMaterial
+          color={hovered ? color : "#1e293b"}
+          emissive={color}
+          emissiveIntensity={hovered ? 0.95 : 0.35}
+          metalness={0.5}
+          roughness={0.3}
+        />
+      </RoundedBox>
+      <Html transform position={[0, 0, 0.195]} distanceFactor={1.45} center>
+        <button
+          type="button"
+          title={title}
+          aria-label={title}
+          onClick={(e) => {
+            e.stopPropagation();
+            onClick();
+          }}
+          className="flex h-12 w-12 items-center justify-center rounded-lg text-white transition hover:scale-110"
+        >
+          {icon}
+        </button>
+      </Html>
+    </group>
+  );
+}
+
+function MonitorScreenContent({
+  station,
+  onSelectStation,
+  onSelectProject,
+  lampOn,
+}: {
+  station: StudioStation;
+  onSelectStation: (s: StudioStation) => void;
+  onSelectProject: (p: ProjectItem) => void;
+  lampOn: boolean;
+}) {
+  const isHomeOrFrame =
+    station === "home" ||
+    station === "frame-left" ||
+    station === "frame-center" ||
+    station === "frame-right";
+
+  return (
+    <Html
+      transform
+      position={[0, 0, 0.038]}
+      distanceFactor={0.76}
+      occlude="blending"
+      style={{
+        width: "920px",
+        height: "470px",
+      }}
+    >
+      <div
+        className={`flex h-[470px] w-[920px] flex-col overflow-hidden rounded-xl border transition-colors duration-300 ${
+          lampOn
+            ? "border-indigo-300 bg-white/95 text-slate-900 shadow-[0_0_40px_rgba(99,102,241,0.22)]"
+            : "border-[#06B6D4]/50 bg-[#050816]/95 text-[#F8FAFC] shadow-[0_0_40px_rgba(6,182,212,0.35)]"
+        }`}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => e.stopPropagation()}
+        onWheel={(e) => e.stopPropagation()}
+      >
+        {isHomeOrFrame ? (
+          <div
+            className={`flex h-full w-full items-center justify-between gap-8 px-10 py-8 ${
+              lampOn
+                ? "bg-gradient-to-br from-slate-50 via-white to-indigo-50"
+                : "bg-gradient-to-br from-[#050816] via-[#0B1020] to-[#17153b]"
+            }`}
+          >
+            <div className="max-w-lg space-y-4">
+              <p
+                className={`font-display text-xs font-bold uppercase tracking-[0.28em] ${
+                  lampOn ? "text-cyan-600" : "text-[#22D3EE]"
+                }`}
+              >
+                HELLO, I&apos;M
+              </p>
+              <h1
+                className={`font-display text-4xl font-bold leading-tight ${
+                  lampOn ? "text-slate-900" : "text-white"
+                }`}
+              >
+                {PERSONAL_INFO.name}
+              </h1>
+              <p
+                className={`inline-block rounded-lg border px-3 py-1 font-display text-xs font-bold tracking-widest ${
+                  lampOn
+                    ? "border-indigo-300 bg-indigo-50 text-indigo-700"
+                    : "border-[#6366F1]/50 bg-[#6366F1]/15 text-[#C084FC]"
+                }`}
+              >
+                FULL STACK DEVELOPER
+              </p>
+              <p
+                className={`text-sm leading-relaxed ${
+                  lampOn ? "text-slate-600" : "text-[#CBD5E1]"
+                }`}
+              >
+                &ldquo;{PERSONAL_INFO.tagline}&rdquo;
+              </p>
+              <div className="flex flex-wrap gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => onSelectStation("projects")}
+                  className="rounded-xl bg-gradient-to-r from-[#6366F1] to-[#06B6D4] px-4 py-2 text-xs font-semibold text-white transition hover:scale-105"
+                >
+                  Explore My Work →
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSelectStation("about")}
+                  className={`rounded-xl border px-4 py-2 text-xs font-semibold transition ${
+                    lampOn
+                      ? "border-slate-300 bg-slate-100 text-slate-800 hover:border-cyan-500"
+                      : "border-white/20 bg-white/10 text-white hover:border-[#22D3EE]"
+                  }`}
+                >
+                  About Me
+                </button>
+                <a
+                  href={PERSONAL_INFO.cvPath}
+                  download="MD_Sadmanur_Islam_Shishir_CV.pdf"
+                  className={`rounded-xl border px-4 py-2 text-xs font-semibold transition ${
+                    lampOn
+                      ? "border-slate-300 bg-slate-100 text-slate-800 hover:border-purple-500"
+                      : "border-white/20 bg-white/10 text-white hover:border-[#C084FC]"
+                  }`}
+                >
+                  Download CV
+                </a>
+                <button
+                  type="button"
+                  onClick={() => onSelectStation("contact")}
+                  className={`rounded-xl border px-4 py-2 text-xs font-semibold transition ${
+                    lampOn
+                      ? "border-slate-300 bg-slate-100 text-slate-800 hover:border-indigo-500"
+                      : "border-white/20 bg-white/10 text-white hover:border-[#818CF8]"
+                  }`}
+                >
+                  Contact
+                </button>
+              </div>
+            </div>
+
+            <div
+              className={`relative flex h-64 w-56 shrink-0 items-center justify-center overflow-hidden rounded-2xl border shadow-lg ${
+                lampOn
+                  ? "border-indigo-200 bg-slate-100"
+                  : "border-[#06B6D4]/50 bg-[#050816] shadow-[0_0_35px_rgba(6,182,212,0.3)]"
+              }`}
+            >
+              <img
+                src={PERSONAL_INFO.profileImage}
+                alt={PERSONAL_INFO.name}
+                className="h-full w-full object-cover object-top"
+              />
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* Monitor OS Top Bar */}
+            <div
+              className={`flex shrink-0 items-center justify-between border-b px-5 py-2.5 ${
+                lampOn
+                  ? "border-slate-200 bg-slate-100"
+                  : "border-white/15 bg-[#0B1020]"
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <span className="h-2.5 w-2.5 rounded-full bg-rose-500" />
+                <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
+                <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
+                <span
+                  className={`ml-3 font-display text-xs font-bold uppercase tracking-widest ${
+                    lampOn ? "text-indigo-600" : "text-[#06B6D4]"
+                  }`}
+                >
+                  SHISHIR.OS // {station.toUpperCase()}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                {(
+                  [
+                    "about",
+                    "skills",
+                    "experience",
+                    "education",
+                    "projects",
+                    "contact",
+                  ] as StudioStation[]
+                ).map((tab) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => onSelectStation(tab)}
+                    className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold capitalize transition ${
+                      station === tab
+                        ? "bg-[#6366F1] text-white"
+                        : lampOn
+                          ? "text-slate-600 hover:bg-slate-200 hover:text-slate-900"
+                          : "text-[#94A3B8] hover:bg-white/10 hover:text-white"
+                    }`}
+                  >
+                    {tab === "projects" ? "works" : tab}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => onSelectStation("home")}
+                  className={`ml-2 rounded-lg border px-3 py-1 text-[11px] font-semibold transition ${
+                    lampOn
+                      ? "border-indigo-300 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+                      : "border-[#06B6D4]/50 bg-[#06B6D4]/15 text-[#06B6D4] hover:bg-[#06B6D4]/30"
+                  }`}
+                >
+                  ← Back to Room
+                </button>
+              </div>
+            </div>
+
+            {/* Scrollable Page Content Inside Monitor */}
+            <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-2 [&>section]:py-6">
+              {station === "about" && <AboutSection />}
+              {station === "skills" && <SkillsSection />}
+              {station === "experience" && <JourneySection mode="experience" inMonitor />}
+              {station === "education" && <JourneySection mode="education" inMonitor />}
+              {station === "projects" && <ProjectsSection onSelectProject={onSelectProject} />}
+              {station === "contact" && <ContactSection />}
+            </div>
+          </>
+        )}
+      </div>
+    </Html>
+  );
+}
+
+function getFrameSize(tex: THREE.Texture, targetHeight: number, maxWidth: number) {
+  const img = tex.image as { width?: number; height?: number } | undefined;
+  const aspect = img?.width && img?.height ? img.width / img.height : 1;
+  let imgH = targetHeight;
+  let imgW = imgH * aspect;
+  if (imgW > maxWidth) {
+    imgW = maxWidth;
+    imgH = imgW / aspect;
+  }
+  return { imgW, imgH, frameW: imgW + 0.08, frameH: imgH + 0.08 };
+}
+
+function WallPortraitFrames({
+  activeStation,
+  onSelectStation,
+}: {
+  activeStation: StudioStation;
+  onSelectStation: (s: StudioStation) => void;
+}) {
+  const [ceremonyTex, blazerTex, githubTex] = useTexture([
+    "/images/profile/shishir-ceremony.jpg",
+    "/images/profile/shishir-blazer.jpg",
+    "/images/profile/shishir-github.png",
+  ]);
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+
+  useEffect(() => {
+    document.body.style.cursor = hoveredId ? "pointer" : "auto";
+    return () => {
+      document.body.style.cursor = "auto";
+    };
+  }, [hoveredId]);
+
+  const frames: {
+    id: "frame-left" | "frame-center" | "frame-right";
+    tex: THREE.Texture;
+    pos: [number, number, number];
+    border: string;
+    size: ReturnType<typeof getFrameSize>;
+  }[] = [
+    {
+      id: "frame-left",
+      tex: ceremonyTex,
+      pos: [-0.9, 1.98, -0.95],
+      border: "#6366F1",
+      size: getFrameSize(ceremonyTex, 0.48, 0.72),
+    },
+    {
+      id: "frame-center",
+      tex: blazerTex,
+      pos: [0, 2.1, -0.95],
+      border: "#06B6D4",
+      size: getFrameSize(blazerTex, 0.56, 0.7),
+    },
+    {
+      id: "frame-right",
+      tex: githubTex,
+      pos: [0.9, 1.98, -0.95],
+      border: "#A855F7",
+      size: getFrameSize(githubTex, 0.48, 0.7),
+    },
+  ];
+
+  return (
+    <group>
+      {frames.map((frame) => {
+        const isActive = activeStation === frame.id;
+        const isHovered = hoveredId === frame.id;
+        return (
+          <group
+            key={frame.id}
+            position={frame.pos}
+            scale={isHovered && !isActive ? 1.04 : 1}
+            onPointerOver={(e) => {
+              e.stopPropagation();
+              setHoveredId(frame.id);
+            }}
+            onPointerOut={() => setHoveredId(null)}
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelectStation(isActive ? "home" : frame.id);
+            }}
+          >
+            <RoundedBox args={[frame.size.frameW, frame.size.frameH, 0.05]} radius={0.02}>
+              <meshStandardMaterial
+                color="#1e293b"
+                emissive={frame.border}
+                emissiveIntensity={isActive || isHovered ? 0.65 : 0.22}
+                roughness={0.5}
+              />
+            </RoundedBox>
+            <mesh position={[0, 0, 0.028]}>
+              <planeGeometry args={[frame.size.imgW, frame.size.imgH]} />
+              <meshBasicMaterial map={frame.tex} />
+            </mesh>
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
+function StudioRoom({
+  activeStation,
+  onSelectStation,
+  onSelectProject,
+  lampOn,
+  onToggleLamp,
+}: {
+  activeStation: StudioStation;
+  onSelectStation: (s: StudioStation) => void;
+  onSelectProject: (p: ProjectItem) => void;
+  lampOn: boolean;
+  onToggleLamp: () => void;
+}) {
+  const orbRef = useRef<THREE.Mesh>(null);
+  const ropeRef = useRef<THREE.Group>(null);
+  const ropePullRef = useRef(0);
+  const [ropeHovered, setRopeHovered] = useState(false);
+
+  useEffect(() => {
+    document.body.style.cursor = ropeHovered ? "pointer" : "auto";
+    return () => {
+      document.body.style.cursor = "auto";
+    };
+  }, [ropeHovered]);
+
+  useFrame((state, delta) => {
+    const t = state.clock.elapsedTime;
+    if (orbRef.current) {
+      orbRef.current.rotation.y = t * 0.55;
+      orbRef.current.rotation.x = t * 0.3;
+    }
+    if (ropeRef.current) {
+      ropePullRef.current = THREE.MathUtils.lerp(ropePullRef.current, 0, Math.min(1, delta * 10));
+      ropeRef.current.position.y = -ropePullRef.current;
+    }
+  });
+
+  return (
+    <group>
+      {/* Floor (Warm Oak in Light Mode, Dark Walnut in Dark Mode) */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
+        <planeGeometry args={[12, 10]} />
+        <meshStandardMaterial
+          color={lampOn ? "#c8a27c" : "#221a16"}
+          roughness={0.55}
+          metalness={0.12}
+        />
+      </mesh>
+
+      {/* Wood Plank Seams */}
+      {[-3.2, -2.2, -1.2, -0.2, 0.8, 1.8, 2.8].map((z, i) => (
+        <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, z]}>
+          <planeGeometry args={[12, 0.02]} />
+          <meshBasicMaterial
+            color={lampOn ? "#8c6747" : "#0e0a08"}
+            transparent
+            opacity={0.7}
+          />
+        </mesh>
+      ))}
+
+      {/* Back Wall & Left Wall (Bright Daylight Studio in Light Mode, Dark Slate in Dark Mode) */}
+      <mesh position={[0, 2.3, -2.1]} receiveShadow>
+        <planeGeometry args={[12, 4.6]} />
+        <meshStandardMaterial color={lampOn ? "#e2e8f0" : "#0b1020"} roughness={0.85} />
+      </mesh>
+      <mesh position={[-3.6, 2.3, 0.4]} rotation={[0, Math.PI / 2, 0]} receiveShadow>
+        <planeGeometry args={[5.6, 4.6]} />
+        <meshStandardMaterial color={lampOn ? "#cbd5e1" : "#080c18"} roughness={0.85} />
+      </mesh>
+
+      {/* Glowing Baseboard LED Strips */}
+      <mesh position={[0, 0.03, -2.07]}>
+        <boxGeometry args={[11.6, 0.055, 0.04]} />
+        <meshBasicMaterial color="#06B6D4" />
+      </mesh>
+      <mesh position={[-3.57, 0.03, 0.4]}>
+        <boxGeometry args={[0.04, 0.055, 5.4]} />
+        <meshBasicMaterial color="#A855F7" />
+      </mesh>
+
+      {/* === LEFT INTERACTIVE BOOKSHELF === */}
+      <group position={[-2.5, 0, -1.25]}>
+        {/* Frame */}
+        <mesh position={[-0.78, 1.25, 0]}>
+          <boxGeometry args={[0.08, 2.5, 0.65]} />
+          <meshStandardMaterial
+            color={lampOn ? "#cbd5e1" : "#1e293b"}
+            roughness={0.45}
+            metalness={0.25}
+          />
+        </mesh>
+        <mesh position={[0.78, 1.25, 0]}>
+          <boxGeometry args={[0.08, 2.5, 0.65]} />
+          <meshStandardMaterial
+            color={lampOn ? "#cbd5e1" : "#1e293b"}
+            roughness={0.45}
+            metalness={0.25}
+          />
+        </mesh>
+        {/* 4 Shelves */}
+        {[0.12, 0.72, 1.38, 2.08].map((y, idx) => (
+          <RoundedBox key={idx} args={[1.64, 0.07, 0.66]} radius={0.015} position={[0, y, 0]}>
+            <meshStandardMaterial
+              color={lampOn ? "#f1f5f9" : "#2b2640"}
+              roughness={0.4}
+              metalness={0.2}
+            />
+          </RoundedBox>
+        ))}
+
+        {/* Top Social Cubes: Mail, GitHub, LinkedIn, CV */}
+        <SocialCube
+          icon={<Mail size={26} strokeWidth={2.2} />}
+          title="Contact / Mail"
+          position={[-0.57, 2.3, 0]}
+          color="#06B6D4"
+          onClick={() => onSelectStation("contact")}
+        />
+        <SocialCube
+          icon={<Github size={26} strokeWidth={2.2} />}
+          title="GitHub Profile"
+          position={[-0.19, 2.3, 0]}
+          color="#6366F1"
+          onClick={() => window.open(PERSONAL_INFO.github, "_blank", "noopener,noreferrer")}
+        />
+        <SocialCube
+          icon={<Linkedin size={26} strokeWidth={2.2} />}
+          title="LinkedIn Profile"
+          position={[0.19, 2.3, 0]}
+          color="#0EA5E9"
+          onClick={() => window.open(PERSONAL_INFO.linkedin, "_blank", "noopener,noreferrer")}
+        />
+        <SocialCube
+          icon={<FileDown size={26} strokeWidth={2.2} />}
+          title="Download CV"
+          position={[0.57, 2.3, 0]}
+          color="#A855F7"
+          onClick={() => {
+            const a = document.createElement("a");
+            a.href = PERSONAL_INFO.cvPath;
+            a.download = "MD_Sadmanur_Islam_Shishir_CV.pdf";
+            a.click();
+          }}
+        />
+
+        {/* Shelf 2: ABOUT */}
+        <InteractiveShelfLabel
+          label="about"
+          position={[0.22, 1.72, 0.1]}
+          color="#fb7185"
+          lightColor="#be123c"
+          lampOn={lampOn}
+          active={activeStation === "about"}
+          onClick={() => onSelectStation("about")}
+        />
+        <group
+          position={[-0.42, 1.66, 0.05]}
+          rotation={[0, 0.2, 0]}
+          onClick={(e) => {
+            e.stopPropagation();
+            onSelectStation("about");
+          }}
+        >
+          <RoundedBox args={[0.48, 0.34, 0.04]} radius={0.02}>
+            <meshStandardMaterial color="#1e293b" emissive="#f43f5e" emissiveIntensity={0.6} />
+          </RoundedBox>
+          <Html transform position={[0, 0, 0.035]} distanceFactor={1.45} center>
+            <button
+              type="button"
+              aria-label="About Me"
+              onClick={(e) => {
+                e.stopPropagation();
+                onSelectStation("about");
+              }}
+              className="flex items-center justify-center text-white"
+            >
+              <User size={26} strokeWidth={2.2} />
+            </button>
+          </Html>
+        </group>
+
+        {/* Shelf 3: WORKS (Projects) */}
+        <InteractiveShelfLabel
+          label="works"
+          position={[-0.26, 1.05, 0.1]}
+          color="#22d3ee"
+          lightColor="#0e7490"
+          lampOn={lampOn}
+          active={activeStation === "projects"}
+          onClick={() => onSelectStation("projects")}
+        />
+        <group
+          position={[0.4, 1.04, 0.05]}
+          onClick={(e) => {
+            e.stopPropagation();
+            onSelectStation("projects");
+          }}
+        >
+          <mesh>
+            <torusGeometry args={[0.21, 0.022, 16, 48]} />
+            <meshBasicMaterial color={lampOn ? "#0e7490" : "#22d3ee"} />
+          </mesh>
+          <Html transform position={[0, 0, 0.025]} distanceFactor={1.45} center>
+            <button
+              type="button"
+              aria-label="Works / Projects"
+              onClick={(e) => {
+                e.stopPropagation();
+                onSelectStation("projects");
+              }}
+              className={`flex items-center justify-center ${
+                lampOn ? "text-[#0e7490]" : "text-[#22d3ee]"
+              }`}
+            >
+              <FolderKanban size={24} strokeWidth={2.2} />
+            </button>
+          </Html>
+        </group>
+
+        {/* Shelf 4: SKILLS */}
+        <InteractiveShelfLabel
+          label="skills"
+          position={[0.25, 0.42, 0.1]}
+          color="#c084fc"
+          lightColor="#6d28d9"
+          lampOn={lampOn}
+          active={activeStation === "skills"}
+          onClick={() => onSelectStation("skills")}
+        />
+        <group
+          position={[-0.42, 0.39, 0.05]}
+          rotation={[0, 0.15, 0]}
+          onClick={(e) => {
+            e.stopPropagation();
+            onSelectStation("skills");
+          }}
+        >
+          <RoundedBox args={[0.48, 0.32, 0.04]} radius={0.02}>
+            <meshStandardMaterial color="#1e293b" emissive="#A855F7" emissiveIntensity={0.65} />
+          </RoundedBox>
+          <Html transform position={[0, 0, 0.035]} distanceFactor={1.45} center>
+            <button
+              type="button"
+              aria-label="Skills"
+              onClick={(e) => {
+                e.stopPropagation();
+                onSelectStation("skills");
+              }}
+              className="flex items-center justify-center text-white"
+            >
+              <Cpu size={26} strokeWidth={2.2} />
+            </button>
+          </Html>
+        </group>
+      </group>
+
+      {/* === CENTER DEVELOPER DESK & MONITOR === */}
+      <group position={[0.75, 0, -1.1]}>
+        {/* Desk Top */}
+        <RoundedBox args={[2.9, 0.09, 1.15]} radius={0.025} position={[0, 0.86, 0]}>
+          <meshStandardMaterial
+            color={lampOn ? "#b08968" : "#3d3028"}
+            roughness={0.42}
+            metalness={0.15}
+          />
+        </RoundedBox>
+        {/* Desk Legs & Drawer Unit */}
+        <mesh position={[-1.32, 0.42, 0]}>
+          <boxGeometry args={[0.08, 0.84, 1.0]} />
+          <meshStandardMaterial
+            color={lampOn ? "#94a3b8" : "#1e293b"}
+            metalness={0.5}
+            roughness={0.35}
+          />
+        </mesh>
+        <RoundedBox args={[0.62, 0.82, 1.02]} radius={0.02} position={[1.08, 0.41, 0]}>
+          <meshStandardMaterial
+            color={lampOn ? "#e2e8f0" : "#1e293b"}
+            roughness={0.45}
+          />
+        </RoundedBox>
+
+        {/* 3 Framed Wall Displays behind Monitor (Dynamic Aspect-Ratio + Click to Zoom) */}
+        <WallPortraitFrames activeStation={activeStation} onSelectStation={onSelectStation} />
+
+        {/* Ultrawide Monitor */}
+        <group position={[0, 1.42, -0.25]}>
+          <mesh position={[0, -0.35, -0.05]}>
+            <boxGeometry args={[0.14, 0.36, 0.08]} />
+            <meshStandardMaterial color="#475569" metalness={0.8} />
+          </mesh>
+          <RoundedBox args={[1.6, 0.88, 0.05]} radius={0.02}>
+            <meshStandardMaterial color="#0f172a" metalness={0.8} roughness={0.2} />
+          </RoundedBox>
+          {/* Screen Background */}
+          <mesh position={[0, 0, 0.03]}>
+            <planeGeometry args={[1.48, 0.76]} />
+            <meshStandardMaterial
+              color="#0b1020"
+              emissive="#4f46e5"
+              emissiveIntensity={0.2}
+              roughness={0.15}
+            />
+          </mesh>
+
+          {/* Active Page Rendered Inside the Monitor Screen */}
+          <MonitorScreenContent
+            station={activeStation}
+            onSelectStation={onSelectStation}
+            onSelectProject={onSelectProject}
+            lampOn={lampOn}
+          />
+        </group>
+
+        {/* Keyboard & Mouse */}
+        <RoundedBox args={[0.68, 0.025, 0.24]} radius={0.01} position={[-0.08, 0.92, 0.24]}>
+          <meshStandardMaterial color="#e2e8f0" emissive="#06B6D4" emissiveIntensity={0.35} />
+        </RoundedBox>
+        <RoundedBox args={[0.1, 0.03, 0.16]} radius={0.015} position={[0.42, 0.92, 0.24]}>
+          <meshStandardMaterial color="#06B6D4" emissive="#06B6D4" emissiveIntensity={0.4} />
+        </RoundedBox>
+
+        {/* Perforated Glowing PC Tower */}
+        <group position={[0.52, 0.36, 0.12]}>
+          <RoundedBox args={[0.32, 0.64, 0.56]} radius={0.025}>
+            <meshStandardMaterial color="#1e293b" metalness={0.75} roughness={0.25} />
+          </RoundedBox>
+          <mesh position={[0, 0, 0.285]}>
+            <planeGeometry args={[0.24, 0.52]} />
+            <meshBasicMaterial color="#818cf8" transparent opacity={0.6} />
+          </mesh>
+        </group>
+
+        {/* Desk Chair */}
+        <group position={[-0.05, 0, 0.85]}>
+          <mesh position={[0, 0.45, 0]}>
+            <cylinderGeometry args={[0.24, 0.24, 0.07, 24]} />
+            <meshStandardMaterial color="#1e293b" roughness={0.55} />
+          </mesh>
+          <mesh position={[0, 0.22, 0]}>
+            <cylinderGeometry args={[0.04, 0.04, 0.44, 12]} />
+            <meshStandardMaterial color="#64748b" metalness={0.8} />
+          </mesh>
+          <mesh position={[0, 0.04, 0]}>
+            <cylinderGeometry args={[0.28, 0.28, 0.04, 12]} />
+            <meshStandardMaterial color="#334155" metalness={0.7} />
+          </mesh>
+        </group>
+      </group>
+
+      {/* === RIGHT REALISTIC PULL-ROPE LAMP === */}
+      <group position={[3.15, 0, -0.85]}>
+        {/* Wooden Circular Base */}
+        <mesh position={[0, 0.045, 0]}>
+          <cylinderGeometry args={[0.28, 0.3, 0.09, 32]} />
+          <meshStandardMaterial color="#b07d4f" roughness={0.5} metalness={0.1} />
+        </mesh>
+        {/* Wooden Stand Pole */}
+        <mesh position={[0, 0.92, 0]}>
+          <cylinderGeometry args={[0.036, 0.042, 1.72, 20]} />
+          <meshStandardMaterial color="#c28e5c" roughness={0.45} metalness={0.1} />
+        </mesh>
+
+        {/* Tapered Drum Lampshade */}
+        <group position={[0, 1.92, 0]}>
+          {/* Outer Fabric Shade */}
+          <mesh>
+            <cylinderGeometry args={[0.24, 0.42, 0.46, 36, 1, true]} />
+            <meshStandardMaterial
+              color={lampOn ? "#ffffff" : "#94a3b8"}
+              emissive={lampOn ? "#fef3c7" : "#1e293b"}
+              emissiveIntensity={lampOn ? 0.55 : 0.12}
+              roughness={0.7}
+              side={THREE.DoubleSide}
+            />
+          </mesh>
+          {/* Top & Bottom Shade Trim Rings */}
+          <mesh position={[0, 0.23, 0]} rotation={[Math.PI / 2, 0, 0]}>
+            <torusGeometry args={[0.24, 0.01, 12, 36]} />
+            <meshStandardMaterial color="#64748b" metalness={0.6} roughness={0.3} />
+          </mesh>
+          <mesh position={[0, -0.23, 0]} rotation={[Math.PI / 2, 0, 0]}>
+            <torusGeometry args={[0.42, 0.012, 12, 36]} />
+            <meshStandardMaterial color="#64748b" metalness={0.6} roughness={0.3} />
+          </mesh>
+
+          {/* Inner Glowing Bulb */}
+          <mesh position={[0, -0.02, 0]}>
+            <sphereGeometry args={[0.09, 16, 16]} />
+            <meshStandardMaterial
+              color={lampOn ? "#fef08a" : "#64748b"}
+              emissive={lampOn ? "#fde047" : "#000000"}
+              emissiveIntensity={lampOn ? 2.8 : 0}
+            />
+          </mesh>
+
+          {/* Interactive Pull-Cord Rope + Bead */}
+          <group
+            ref={ropeRef}
+            position={[0.22, -0.22, 0.06]}
+            onPointerOver={(e) => {
+              e.stopPropagation();
+              setRopeHovered(true);
+            }}
+            onPointerOut={() => setRopeHovered(false)}
+            onClick={(e) => {
+              e.stopPropagation();
+              ropePullRef.current = 0.14;
+              onToggleLamp();
+            }}
+          >
+            {/* Invisible generous hit target for easy pulling/clicking */}
+            <mesh position={[0, -0.22, 0]}>
+              <cylinderGeometry args={[0.08, 0.08, 0.5, 8]} />
+              <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+            </mesh>
+            {/* Visible Rope Cord */}
+            <mesh position={[0, -0.2, 0]}>
+              <cylinderGeometry args={[0.008, 0.008, 0.4, 10]} />
+              <meshStandardMaterial color={ropeHovered ? "#22d3ee" : "#64748b"} />
+            </mesh>
+            {/* Pull Ball / Bead */}
+            <mesh position={[0, -0.41, 0]}>
+              <sphereGeometry args={[0.038, 16, 16]} />
+              <meshStandardMaterial
+                color={ropeHovered ? "#22d3ee" : "#475569"}
+                emissive={ropeHovered ? "#22d3ee" : "#000000"}
+                emissiveIntensity={ropeHovered ? 0.8 : 0}
+                metalness={0.5}
+                roughness={0.3}
+              />
+            </mesh>
+          </group>
+        </group>
+
+        {/* Lamp Light Source */}
+        <pointLight
+          position={[0, 1.85, 0.2]}
+          intensity={lampOn ? 5.0 : 0}
+          distance={14}
+          color="#fef3c7"
+        />
+
+        {/* Floating Education Orb (Positioned cleanly beside lamp) */}
+        <Float speed={1.8} floatIntensity={0.3}>
+          <mesh
+            ref={orbRef}
+            position={[0.62, 1.25, 0.3]}
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelectStation("education");
+            }}
+          >
+            <icosahedronGeometry args={[0.2, 1]} />
+            <meshStandardMaterial
+              color={lampOn ? "#6d28d9" : "#c084fc"}
+              emissive={lampOn ? "#5b21b6" : "#A855F7"}
+              emissiveIntensity={lampOn ? 0.35 : 0.95}
+              wireframe
+            />
+          </mesh>
+        </Float>
+      </group>
+    </group>
+  );
+}
+
+export function PortfolioWorld3D({
+  activeStation,
+  onSelectStation,
+  onSelectProject,
+  hasModalOpen,
+}: {
+  activeStation: StudioStation;
+  onSelectStation: (s: StudioStation) => void;
+  onSelectProject: (p: ProjectItem) => void;
+  hasModalOpen: boolean;
+}) {
+  const controlsRef = useRef<OrbitControlsImpl | null>(null);
+  const transitioningRef = useRef(false);
+  const [isMobile, setIsMobile] = useState(false);
+  const [lampOn, setLampOn] = useState(false);
+
+  useEffect(() => {
+    setIsMobile(window.innerWidth < 768);
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("light", lampOn);
+  }, [lampOn]);
+
+  return (
+    <div className={`fixed inset-0 z-0 transition-colors duration-300 ${lampOn ? "bg-[#e2e8f0]" : "bg-[#050816]"}`}>
+      <Canvas
+        shadows={!isMobile}
+        camera={{ position: HOME_CAMERA.pos, fov: isMobile ? 54 : 44 }}
+        dpr={isMobile ? [1, 1.25] : [1, 1.75]}
+        gl={{ antialias: true, powerPreference: "high-performance" }}
+        onPointerMissed={() => {
+          if (activeStation !== "home" && !hasModalOpen) {
+            onSelectStation("home");
+          }
+        }}
+      >
+        <color attach="background" args={[lampOn ? "#e2e8f0" : "#050816"]} />
+        <fog attach="fog" args={[lampOn ? "#e2e8f0" : "#050816", 11, 24]} />
+
+        {/* Dark Mode (Lamp OFF) vs Light Mode (Lamp ON) */}
+        <ambientLight intensity={lampOn ? 1.85 : 0.75} />
+        <directionalLight position={[4, 6, 5]} intensity={lampOn ? 2.2 : 1.1} color="#ffffff" />
+        <pointLight
+          position={[-2.2, 2.4, 0.6]}
+          intensity={lampOn ? 1.8 : 2.6}
+          color="#c084fc"
+          distance={10}
+        />
+        <pointLight
+          position={[1.0, 2.3, 1.0]}
+          intensity={lampOn ? 1.8 : 2.4}
+          color="#22d3ee"
+          distance={10}
+        />
+        <pointLight
+          position={[2.6, 2.2, -0.3]}
+          intensity={lampOn ? 2.0 : 1.2}
+          color="#818cf8"
+          distance={9}
+        />
+
+        <group
+          onClick={() => {
+            if (activeStation !== "home" && !hasModalOpen) {
+              onSelectStation("home");
+            }
+          }}
+        >
+          <StudioRoom
+            activeStation={activeStation}
+            onSelectStation={onSelectStation}
+            onSelectProject={onSelectProject}
+            lampOn={lampOn}
+            onToggleLamp={() => setLampOn((prev) => !prev)}
+          />
+        </group>
+
+        <Sparkles
+          count={isMobile ? 30 : 65}
+          scale={[8, 4, 6]}
+          size={1.5}
+          speed={0.22}
+          opacity={0.4}
+          color="#22d3ee"
+        />
+
+        <CameraRig
+          station={activeStation}
+          controlsRef={controlsRef}
+          transitioningRef={transitioningRef}
+        />
+
+        <KeyboardPanRig
+          controlsRef={controlsRef}
+          transitioningRef={transitioningRef}
+        />
+
+        <OrbitControls
+          ref={controlsRef}
+          enableDamping
+          dampingFactor={0.07}
+          enablePan
+          enableZoom
+          enableRotate
+          zoomToCursor
+          screenSpacePanning
+          panSpeed={1.2}
+          minDistance={0.9}
+          maxDistance={9.5}
+          minPolarAngle={0.35}
+          maxPolarAngle={Math.PI / 2 - 0.06}
+          minAzimuthAngle={-Math.PI / 2.2}
+          maxAzimuthAngle={Math.PI / 2.2}
+          onStart={() => {
+            transitioningRef.current = false;
+          }}
+        />
+      </Canvas>
+    </div>
+  );
+}
