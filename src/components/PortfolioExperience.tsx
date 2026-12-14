@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { Layers } from "lucide-react";
 import type { ProjectItem } from "@/data/portfolio";
@@ -14,9 +14,17 @@ const PortfolioWorld3D = dynamic(
 );
 
 export function PortfolioExperience() {
-  const [viewMode, setViewMode] = useState<"3d" | "classic">("3d");
+  const [viewMode, setViewMode] = useState<"3d" | "classic" | null>(null);
   const [station, setStation] = useState<StudioStation>("home");
   const [selectedProject, setSelectedProject] = useState<ProjectItem | null>(null);
+
+  useEffect(() => {
+    setViewMode(window.innerWidth < 768 ? "classic" : "3d");
+  }, []);
+
+  if (viewMode === null) {
+    return <div className="min-h-screen w-full bg-[#050816]" />;
+  }
 
   if (viewMode === "classic") {
     return (
