@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import {
   Float,
@@ -36,6 +36,8 @@ import { JourneySection } from "@/components/sections/JourneySection";
 import { ProjectsSection } from "@/components/sections/ProjectsSection";
 import { ContactSection } from "@/components/sections/ContactSection";
 
+export type FrameStation = `frame-${number}`;
+
 export type StudioStation =
   | "home"
   | "about"
@@ -44,10 +46,43 @@ export type StudioStation =
   | "education"
   | "projects"
   | "contact"
-  | "frame-left"
-  | "frame-center"
-  | "frame-right"
-  | "frame-certificate";
+  | FrameStation;
+
+function isFrameStation(station: StudioStation): station is FrameStation {
+  return station.startsWith("frame-");
+}
+
+function getWallFramePositions(count: number): [number, number, number][] {
+  if (count <= 0) return [];
+  if (count === 1) return [[0, 2.05, -0.95]];
+
+  if (count <= 6) {
+    const spacing = count <= 4 ? 0.88 : Math.min(0.88, 4.4 / (count - 1));
+    const centerOffset = count === 4 ? 0.42 : 0;
+    const startX = -((count - 1) * spacing) / 2 + centerOffset;
+    return Array.from({ length: count }, (_, i) => [
+      startX + i * spacing,
+      2.0 + (i % 2 === 1 ? 0.1 : -0.02),
+      -0.95,
+    ]);
+  }
+
+  const cols = Math.ceil(count / 2);
+  const spacing = Math.min(0.88, 4.4 / Math.max(1, cols - 1));
+  const startX = -((cols - 1) * spacing) / 2;
+  return Array.from({ length: count }, (_, i) => {
+    const row = Math.floor(i / cols);
+    const col = i % cols;
+    return [startX + col * spacing, row === 0 ? 2.66 : 2.02, -0.95];
+  });
+}
+
+function randomFrameColor(): string {
+  const hue = Math.floor(Math.random() * 360);
+  const sat = 68 + Math.floor(Math.random() * 18);
+  const light = 48 + Math.floor(Math.random() * 12);
+  return `hsl(${hue}, ${sat}%, ${light}%)`;
+}
 
 const HOME_CAMERA = {
   pos: [4.6, 2.65, 5.7] as [number, number, number],
@@ -61,30 +96,11 @@ const MONITOR_CAMERA = {
   target: [0.75, 1.42, -1.35] as [number, number, number],
 };
 
-// Wall frames are inside the desk group [0.75, 0, -1.1] at local z = -0.95 (world z = -2.05)
-const FRAME_CAMERAS: Record<
-  "frame-left" | "frame-center" | "frame-right" | "frame-certificate",
-  { pos: [number, number, number]; target: [number, number, number] }
-> = {
-  "frame-left": {
-    pos: [-0.15, 1.98, -0.85],
-    target: [-0.15, 1.98, -2.05],
-  },
-  "frame-center": {
-    pos: [0.75, 2.1, -0.82],
-    target: [0.75, 2.1, -2.05],
-  },
-  "frame-right": {
-    pos: [1.65, 1.98, -0.85],
-    target: [1.65, 1.98, -2.05],
-  },
-  "frame-certificate": {
-    pos: [2.5, 2.0, -0.82],
-    target: [2.5, 2.0, -2.05],
-  },
-};
-
-function getCameraPreset(station: StudioStation, aspect: number) {
+function getCameraPreset(
+  station: StudioStation,
+  aspect: number,
+  framePositions: [number, number, number][] = []
+) {
   const isPortrait = aspect < 0.95;
 
   if (station === "home") {
@@ -104,20 +120,17 @@ function getCameraPreset(station: StudioStation, aspect: number) {
     return HOME_CAMERA;
   }
 
-  if (
-    station === "frame-left" ||
-    station === "frame-center" ||
-    station === "frame-right" ||
-    station === "frame-certificate"
-  ) {
-    const base = FRAME_CAMERAS[station];
-    if (isPortrait) {
-      return {
-        pos: [base.pos[0], base.pos[1], -0.15] as [number, number, number],
-        target: base.target,
-      };
-    }
-    return base;
+  if (isFrameStation(station)) {
+    const index = Number(station.slice("frame-".length));
+    const framePos = framePositions[index] ?? [0, 2.05, -0.95];
+    // Desk group is at [0.75, 0, -1.1]
+    const worldX = 0.75 + framePos[0];
+    const worldY = framePos[1];
+    const worldZ = -1.1 + framePos[2];
+    return {
+      pos: [worldX, worldY, isPortrait ? -0.15 : -0.84] as [number, number, number],
+      target: [worldX, worldY, worldZ] as [number, number, number],
+    };
   }
 
   if (isPortrait) {
@@ -133,17 +146,19 @@ function CameraRig({
   station,
   aspect,
   fov,
+  framePositions,
   controlsRef,
   transitioningRef,
 }: {
   station: StudioStation;
   aspect: number;
   fov: number;
+  framePositions: [number, number, number][];
   controlsRef: React.RefObject<OrbitControlsImpl | null>;
   transitioningRef: React.MutableRefObject<boolean>;
 }) {
   const { camera } = useThree();
-  const initialPreset = useMemo(() => getCameraPreset("home", aspect), []);
+  const initialPreset = useMemo(() => getCameraPreset("home", aspect, framePositions), []);
   const desiredPos = useMemo(() => new THREE.Vector3(...initialPreset.pos), [initialPreset]);
   const desiredTarget = useMemo(() => new THREE.Vector3(...initialPreset.target), [initialPreset]);
   const prevStation = useRef<StudioStation>(station);
@@ -157,7 +172,7 @@ function CameraRig({
   }, [camera, fov]);
 
   useEffect(() => {
-    const preset = getCameraPreset(station, aspect);
+    const preset = getCameraPreset(station, aspect, framePositions);
 
     if (!initialized.current) {
       initialized.current = true;
@@ -374,25 +389,21 @@ function MonitorScreenContent({
   lampOn: boolean;
   isMobile: boolean;
 }) {
-  const isHomeOrFrame =
-    station === "home" ||
-    station === "frame-left" ||
-    station === "frame-center" ||
-    station === "frame-right" ||
-    station === "frame-certificate";
+  const isHomeOrFrame = station === "home" || isFrameStation(station);
 
   return (
     <Html
       transform
       position={[0, 0, 0.038]}
-      distanceFactor={0.76}
+      distanceFactor={0.38}
       occlude="blending"
       style={{
-        width: "920px",
-        height: "470px",
+        width: "1840px",
+        height: "940px",
       }}
     >
       <div
+        style={{ zoom: 2 }}
         className={`flex h-[470px] w-[920px] flex-col overflow-hidden rounded-xl border transition-colors duration-300 ${
           lampOn
             ? "border-indigo-300 bg-white/95 text-slate-900 shadow-[0_0_40px_rgba(99,102,241,0.22)]"
@@ -605,17 +616,21 @@ function getFrameSize(tex: THREE.Texture, targetHeight: number, maxWidth: number
 function WallPortraitFrames({
   activeStation,
   onSelectStation,
+  frameImages,
+  framePositions,
 }: {
   activeStation: StudioStation;
   onSelectStation: (s: StudioStation) => void;
+  frameImages: string[];
+  framePositions: [number, number, number][];
 }) {
-  const [ceremonyTex, blazerTex, githubTex, certificateTex] = useTexture([
-    "/images/profile/shishir-ceremony.jpg",
-    "/images/profile/shishir-blazer.jpg",
-    "/images/profile/shishir-github.png",
-    "/images/profile/pakiza-certificate.jpg",
-  ]);
+  const textures = useTexture(frameImages);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+
+  const frameColors = useMemo(
+    () => frameImages.map(() => randomFrameColor()),
+    [frameImages]
+  );
 
   useEffect(() => {
     document.body.style.cursor = hoveredId ? "pointer" : "auto";
@@ -624,42 +639,14 @@ function WallPortraitFrames({
     };
   }, [hoveredId]);
 
-  const frames: {
-    id: "frame-left" | "frame-center" | "frame-right" | "frame-certificate";
-    tex: THREE.Texture;
-    pos: [number, number, number];
-    border: string;
-    size: ReturnType<typeof getFrameSize>;
-  }[] = [
-    {
-      id: "frame-left",
-      tex: ceremonyTex,
-      pos: [-0.9, 1.98, -0.95],
-      border: "#6366F1",
-      size: getFrameSize(ceremonyTex, 0.48, 0.72),
-    },
-    {
-      id: "frame-center",
-      tex: blazerTex,
-      pos: [0, 2.1, -0.95],
-      border: "#06B6D4",
-      size: getFrameSize(blazerTex, 0.56, 0.7),
-    },
-    {
-      id: "frame-right",
-      tex: githubTex,
-      pos: [0.9, 1.98, -0.95],
-      border: "#A855F7",
-      size: getFrameSize(githubTex, 0.48, 0.7),
-    },
-    {
-      id: "frame-certificate",
-      tex: certificateTex,
-      pos: [1.75, 2.0, -0.95],
-      border: "#F59E0B",
-      size: getFrameSize(certificateTex, 0.56, 0.5),
-    },
-  ];
+  const frames = frameImages.map((_, index) => {
+    const tex = textures[index];
+    const id: FrameStation = `frame-${index}`;
+    const pos = framePositions[index] ?? [0, 2.05, -0.95];
+    const border = frameColors[index] ?? "#6366F1";
+    const size = getFrameSize(tex, 0.52, 0.72);
+    return { id, tex, pos, border, size };
+  });
 
   return (
     <group>
@@ -683,10 +670,10 @@ function WallPortraitFrames({
           >
             <RoundedBox args={[frame.size.frameW, frame.size.frameH, 0.05]} radius={0.02}>
               <meshStandardMaterial
-                color="#1e293b"
+                color={frame.border}
                 emissive={frame.border}
-                emissiveIntensity={isActive || isHovered ? 0.65 : 0.22}
-                roughness={0.5}
+                emissiveIntensity={isActive || isHovered ? 0.5 : 0.16}
+                roughness={0.45}
               />
             </RoundedBox>
             <mesh position={[0, 0, 0.028]}>
@@ -700,6 +687,275 @@ function WallPortraitFrames({
   );
 }
 
+const TIC_TAC_TOE_LINES = [
+  [0, 1, 2],
+  [3, 4, 5],
+  [6, 7, 8],
+  [0, 3, 6],
+  [1, 4, 7],
+  [2, 5, 8],
+  [0, 4, 8],
+  [2, 4, 6],
+];
+
+function checkTicTacToeWinner(board: ("X" | "O" | null)[]) {
+  for (const line of TIC_TAC_TOE_LINES) {
+    const [a, b, c] = line;
+    if (board[a] && board[a] === board[b] && board[a] === board[c]) {
+      return { winner: board[a], line };
+    }
+  }
+  return null;
+}
+
+function pickAiMove(board: ("X" | "O" | null)[]): number | null {
+  const empty = board.map((v, i) => (v === null ? i : -1)).filter((i) => i !== -1);
+  if (empty.length === 0) return null;
+
+  // 1. Win if possible
+  for (const idx of empty) {
+    const copy = [...board];
+    copy[idx] = "O";
+    if (checkTicTacToeWinner(copy)?.winner === "O") return idx;
+  }
+  // 2. Block player X
+  for (const idx of empty) {
+    const copy = [...board];
+    copy[idx] = "X";
+    if (checkTicTacToeWinner(copy)?.winner === "X") return idx;
+  }
+  // 3. Take center or corner
+  if (board[4] === null) return 4;
+  const corners = [0, 2, 6, 8].filter((i) => board[i] === null);
+  if (corners.length > 0) return corners[Math.floor(Math.random() * corners.length)];
+  return empty[Math.floor(Math.random() * empty.length)];
+}
+
+function TicTacToeWallGame({ lampOn }: { lampOn: boolean }) {
+  const [board, setBoard] = useState<("X" | "O" | null)[]>(() => Array(9).fill(null));
+  const [hoveredCell, setHoveredCell] = useState<number | null>(null);
+  const [aiThinking, setAiThinking] = useState(false);
+
+  const winResult = useMemo(() => checkTicTacToeWinner(board), [board]);
+  const isDraw = !winResult && board.every((cell) => cell !== null);
+  const isGameOver = Boolean(winResult) || isDraw;
+
+  useEffect(() => {
+    document.body.style.cursor = hoveredCell !== null ? "pointer" : "auto";
+    return () => {
+      document.body.style.cursor = "auto";
+    };
+  }, [hoveredCell]);
+
+  useEffect(() => {
+    if (!aiThinking || isGameOver) return;
+    const timer = window.setTimeout(() => {
+      setBoard((prev) => {
+        if (checkTicTacToeWinner(prev) || prev.every((c) => c !== null)) return prev;
+        const move = pickAiMove(prev);
+        if (move === null) return prev;
+        const next = [...prev];
+        next[move] = "O";
+        return next;
+      });
+      setAiThinking(false);
+    }, 320);
+    return () => window.clearTimeout(timer);
+  }, [aiThinking, isGameOver]);
+
+  const resetGame = () => {
+    setBoard(Array(9).fill(null));
+    setAiThinking(false);
+  };
+
+  const handleCellClick = (index: number) => {
+    if (isGameOver) {
+      resetGame();
+      return;
+    }
+    if (aiThinking || board[index] !== null) return;
+    const next = [...board];
+    next[index] = "X";
+    setBoard(next);
+    if (!checkTicTacToeWinner(next) && next.some((c) => c === null)) {
+      setAiThinking(true);
+    }
+  };
+
+  const cellCoords: [number, number][] = [
+    [-0.45, 0.45],
+    [0, 0.45],
+    [0.45, 0.45],
+    [-0.45, 0],
+    [0, 0],
+    [0.45, 0],
+    [-0.45, -0.45],
+    [0, -0.45],
+    [0.45, -0.45],
+  ];
+
+  const statusText = winResult
+    ? winResult.winner === "X"
+      ? "YOU WIN! (Click to Reset)"
+      : "AI WINS! (Click to Reset)"
+    : isDraw
+      ? "DRAW! (Click to Reset)"
+      : aiThinking
+        ? "AI THINKING..."
+        : "TIC-TAC-TOE · YOUR TURN (X)";
+
+  return (
+    <group position={[3.85, 1.95, -2.06]}>
+      {/* Neon Grid Divider Bars */}
+      {[-0.225, 0.225].map((pos) => (
+        <React.Fragment key={pos}>
+          <mesh position={[pos, 0, 0.025]}>
+            <boxGeometry args={[0.022, 1.32, 0.02]} />
+            <meshBasicMaterial color={lampOn ? "#6366F1" : "#334155"} />
+          </mesh>
+          <mesh position={[0, pos, 0.025]}>
+            <boxGeometry args={[1.32, 0.022, 0.02]} />
+            <meshBasicMaterial color={lampOn ? "#6366F1" : "#334155"} />
+          </mesh>
+        </React.Fragment>
+      ))}
+
+      {/* 3x3 Interactive Cells */}
+      {cellCoords.map(([cx, cy], idx) => {
+        const value = board[idx];
+        const isWinningCell = winResult?.line.includes(idx) ?? false;
+        const isHovered = hoveredCell === idx && !value && !aiThinking;
+
+        return (
+          <group
+            key={idx}
+            position={[cx, cy, 0]}
+            onPointerOver={(e) => {
+              e.stopPropagation();
+              setHoveredCell(idx);
+            }}
+            onPointerOut={(e) => {
+              e.stopPropagation();
+              setHoveredCell(null);
+            }}
+            onClick={(e) => {
+              e.stopPropagation();
+              handleCellClick(idx);
+            }}
+          >
+            {/* Cell Tile */}
+            <RoundedBox args={[0.38, 0.38, 0.04]} radius={0.02}>
+              <meshStandardMaterial
+                color={
+                  isWinningCell
+                    ? winResult?.winner === "X"
+                      ? "#0891b2"
+                      : "#be185d"
+                    : lampOn
+                      ? isHovered
+                        ? "#cbd5e1"
+                        : "#94a3b8"
+                      : isHovered
+                        ? "#232946"
+                        : "#15192b"
+                }
+                emissive={
+                  isWinningCell
+                    ? winResult?.winner === "X"
+                      ? "#06B6D4"
+                      : "#EC4899"
+                    : isHovered
+                      ? "#06B6D4"
+                      : "#000000"
+                }
+                emissiveIntensity={isWinningCell ? 0.55 : isHovered ? 0.25 : 0}
+                roughness={0.6}
+                metalness={0.15}
+              />
+            </RoundedBox>
+
+            {/* X Piece (Glowing Cyan Cross) */}
+            {value === "X" && (
+              <group position={[0, 0, 0.035]}>
+                <mesh rotation={[0, 0, Math.PI / 4]}>
+                  <boxGeometry args={[0.24, 0.048, 0.025]} />
+                  <meshStandardMaterial
+                    color="#22D3EE"
+                    emissive="#06B6D4"
+                    emissiveIntensity={isWinningCell ? 1.4 : 0.85}
+                  />
+                </mesh>
+                <mesh rotation={[0, 0, -Math.PI / 4]}>
+                  <boxGeometry args={[0.24, 0.048, 0.025]} />
+                  <meshStandardMaterial
+                    color="#22D3EE"
+                    emissive="#06B6D4"
+                    emissiveIntensity={isWinningCell ? 1.4 : 0.85}
+                  />
+                </mesh>
+              </group>
+            )}
+
+            {/* O Piece (Glowing Pink Ring) */}
+            {value === "O" && (
+              <mesh position={[0, 0, 0.035]}>
+                <torusGeometry args={[0.1, 0.026, 14, 32]} />
+                <meshStandardMaterial
+                  color="#F472B6"
+                  emissive="#EC4899"
+                  emissiveIntensity={isWinningCell ? 1.4 : 0.85}
+                />
+              </mesh>
+            )}
+          </group>
+        );
+      })}
+
+      {/* Vertical Neon Accent Bars flanking Board */}
+      <mesh position={[-0.78, 0, 0.02]}>
+        <boxGeometry args={[0.04, 1.4, 0.03]} />
+        <meshBasicMaterial color="#06B6D4" />
+      </mesh>
+      <mesh position={[0.78, 0, 0.02]}>
+        <boxGeometry args={[0.04, 1.4, 0.03]} />
+        <meshBasicMaterial color="#EC4899" />
+      </mesh>
+
+      {/* Status & Reset Label */}
+      <Text
+        position={[0, 0.84, 0.03]}
+        fontSize={0.075}
+        color={
+          winResult
+            ? winResult.winner === "X"
+              ? "#22D3EE"
+              : "#F472B6"
+            : lampOn
+              ? "#0f172a"
+              : "#e2e8f0"
+        }
+        anchorX="center"
+        anchorY="middle"
+      >
+        {statusText}
+      </Text>
+      <Text
+        position={[0, -0.82, 0.03]}
+        fontSize={0.068}
+        color={lampOn ? "#4f46e5" : "#22D3EE"}
+        anchorX="center"
+        anchorY="middle"
+        onClick={(e) => {
+          e.stopPropagation();
+          resetGame();
+        }}
+      >
+        ↺ RESET GAME
+      </Text>
+    </group>
+  );
+}
+
 function StudioRoom({
   activeStation,
   onSelectStation,
@@ -707,6 +963,8 @@ function StudioRoom({
   lampOn,
   onToggleLamp,
   isMobile,
+  frameImages,
+  framePositions,
 }: {
   activeStation: StudioStation;
   onSelectStation: (s: StudioStation) => void;
@@ -714,6 +972,8 @@ function StudioRoom({
   lampOn: boolean;
   onToggleLamp: () => void;
   isMobile: boolean;
+  frameImages: string[];
+  framePositions: [number, number, number][];
 }) {
   const orbRef = useRef<THREE.Mesh>(null);
   const ropeRef = useRef<THREE.Group>(null);
@@ -741,13 +1001,13 @@ function StudioRoom({
 
   return (
     <group>
-      {/* Floor (Warm Oak in Light Mode, Dark Walnut in Dark Mode) */}
+      {/* Floor (Dark Gaming Matte Wood in Dark Mode, Warm Oak in Light Mode) */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
         <planeGeometry args={[12, 10]} />
         <meshStandardMaterial
-          color={lampOn ? "#c8a27c" : "#221a16"}
-          roughness={0.55}
-          metalness={0.12}
+          color={lampOn ? "#c8a27c" : "#12131c"}
+          roughness={0.6}
+          metalness={0.15}
         />
       </mesh>
 
@@ -756,24 +1016,24 @@ function StudioRoom({
         <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, z]}>
           <planeGeometry args={[12, 0.02]} />
           <meshBasicMaterial
-            color={lampOn ? "#8c6747" : "#0e0a08"}
+            color={lampOn ? "#8c6747" : "#07080d"}
             transparent
-            opacity={0.7}
+            opacity={0.75}
           />
         </mesh>
       ))}
 
-      {/* Back Wall & Left Wall (Bright Daylight Studio in Light Mode, Dark Slate in Dark Mode) */}
+      {/* Back Wall & Left Wall (Cyber Gaming Slate in Dark Mode, Bright Studio in Light Mode) */}
       <mesh position={[0, 2.3, -2.1]} receiveShadow>
         <planeGeometry args={[12, 4.6]} />
-        <meshStandardMaterial color={lampOn ? "#e2e8f0" : "#0b1020"} roughness={0.85} />
+        <meshStandardMaterial color={lampOn ? "#e2e8f0" : "#090d1a"} roughness={0.85} />
       </mesh>
       <mesh position={[-3.6, 2.3, 0.4]} rotation={[0, Math.PI / 2, 0]} receiveShadow>
         <planeGeometry args={[5.6, 4.6]} />
-        <meshStandardMaterial color={lampOn ? "#cbd5e1" : "#080c18"} roughness={0.85} />
+        <meshStandardMaterial color={lampOn ? "#cbd5e1" : "#070a15"} roughness={0.85} />
       </mesh>
 
-      {/* Glowing Baseboard LED Strips */}
+      {/* Glowing Baseboard & Ceiling Accent RGB Strips */}
       <mesh position={[0, 0.03, -2.07]}>
         <boxGeometry args={[11.6, 0.055, 0.04]} />
         <meshBasicMaterial color="#06B6D4" />
@@ -782,6 +1042,37 @@ function StudioRoom({
         <boxGeometry args={[0.04, 0.055, 5.4]} />
         <meshBasicMaterial color="#A855F7" />
       </mesh>
+      <mesh position={[0.75, 0.92, -2.06]}>
+        <boxGeometry args={[3.1, 0.035, 0.03]} />
+        <meshBasicMaterial color="#818cf8" />
+      </mesh>
+
+      {/* === LEFT WALL: NANOLEAF HEXAGON RGB LIGHT PANELS === */}
+      <group position={[-3.56, 2.05, 0.45]} rotation={[0, Math.PI / 2, 0]}>
+        {[
+          { pos: [-0.42, 0.36, 0] as [number, number, number], color: "#06B6D4" },
+          { pos: [0, 0.36, 0] as [number, number, number], color: "#6366F1" },
+          { pos: [0.42, 0.36, 0] as [number, number, number], color: "#A855F7" },
+          { pos: [-0.21, 0, 0] as [number, number, number], color: "#EC4899" },
+          { pos: [0.21, 0, 0] as [number, number, number], color: "#22D3EE" },
+          { pos: [0.63, 0, 0] as [number, number, number], color: "#8B5CF6" },
+          { pos: [0, -0.36, 0] as [number, number, number], color: "#38BDF8" },
+          { pos: [0.42, -0.36, 0] as [number, number, number], color: "#F43F5E" },
+        ].map((tile, i) => (
+          <mesh key={i} position={tile.pos} rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[0.19, 0.19, 0.03, 6]} />
+            <meshStandardMaterial
+              color={tile.color}
+              emissive={tile.color}
+              emissiveIntensity={lampOn ? 0.45 : 1.15}
+              roughness={0.25}
+            />
+          </mesh>
+        ))}
+      </group>
+
+      {/* === RIGHT BACK WALL: INTERACTIVE 3D TIC-TAC-TOE GAME === */}
+      <TicTacToeWallGame lampOn={lampOn} />
 
       {/* === LEFT INTERACTIVE BOOKSHELF === */}
       <group position={[-2.5, 0, -1.25]}>
@@ -959,34 +1250,73 @@ function StudioRoom({
         </group>
       </group>
 
-      {/* === CENTER DEVELOPER DESK & MONITOR === */}
+      {/* === CENTER GAMING DESK & BATTLE STATION === */}
       <group position={[0.75, 0, -1.1]}>
-        {/* Desk Top */}
-        <RoundedBox args={[2.9, 0.09, 1.15]} radius={0.025} position={[0, 0.86, 0]}>
+        {/* Gaming Floor Rug with Neon Trim */}
+        <group position={[0, 0.012, 0.45]}>
+          <mesh rotation={[-Math.PI / 2, 0, 0]}>
+            <planeGeometry args={[2.9, 2.05]} />
+            <meshStandardMaterial color={lampOn ? "#cbd5e1" : "#111629"} roughness={0.95} />
+          </mesh>
+          <mesh position={[0, 0.002, 1.02]} rotation={[-Math.PI / 2, 0, 0]}>
+            <planeGeometry args={[2.9, 0.035]} />
+            <meshBasicMaterial color="#06B6D4" />
+          </mesh>
+          <mesh position={[0, 0.002, -1.02]} rotation={[-Math.PI / 2, 0, 0]}>
+            <planeGeometry args={[2.9, 0.035]} />
+            <meshBasicMaterial color="#A855F7" />
+          </mesh>
+        </group>
+
+        {/* Carbon-Black Gaming Desk Top + RGB Edge Trim */}
+        <RoundedBox args={[2.95, 0.09, 1.18]} radius={0.025} position={[0, 0.86, 0]}>
           <meshStandardMaterial
-            color={lampOn ? "#b08968" : "#3d3028"}
-            roughness={0.42}
-            metalness={0.15}
+            color={lampOn ? "#334155" : "#111827"}
+            roughness={0.35}
+            metalness={0.35}
           />
         </RoundedBox>
+        <mesh position={[0, 0.86, 0.595]}>
+          <boxGeometry args={[2.92, 0.025, 0.015]} />
+          <meshBasicMaterial color="#06B6D4" />
+        </mesh>
+        <mesh position={[-1.48, 0.86, 0]}>
+          <boxGeometry args={[0.015, 0.025, 1.16]} />
+          <meshBasicMaterial color="#A855F7" />
+        </mesh>
+        <mesh position={[1.48, 0.86, 0]}>
+          <boxGeometry args={[0.015, 0.025, 1.16]} />
+          <meshBasicMaterial color="#EC4899" />
+        </mesh>
+
         {/* Desk Legs & Drawer Unit */}
-        <mesh position={[-1.32, 0.42, 0]}>
+        <mesh position={[-1.34, 0.42, 0]}>
           <boxGeometry args={[0.08, 0.84, 1.0]} />
           <meshStandardMaterial
-            color={lampOn ? "#94a3b8" : "#1e293b"}
-            metalness={0.5}
+            color={lampOn ? "#64748b" : "#0f172a"}
+            metalness={0.6}
             roughness={0.35}
           />
         </mesh>
-        <RoundedBox args={[0.62, 0.82, 1.02]} radius={0.02} position={[1.08, 0.41, 0]}>
+        <RoundedBox args={[0.62, 0.82, 1.02]} radius={0.02} position={[1.1, 0.41, 0]}>
           <meshStandardMaterial
-            color={lampOn ? "#e2e8f0" : "#1e293b"}
+            color={lampOn ? "#cbd5e1" : "#161f33"}
             roughness={0.45}
+            metalness={0.3}
           />
         </RoundedBox>
 
-        {/* 3 Framed Wall Displays behind Monitor (Dynamic Aspect-Ratio + Click to Zoom) */}
-        <WallPortraitFrames activeStation={activeStation} onSelectStation={onSelectStation} />
+        {/* Framed Wall Displays behind Monitor (Dynamic from /public/images/frames + Random Frame Color) */}
+        {frameImages.length > 0 && (
+          <Suspense fallback={null}>
+            <WallPortraitFrames
+              activeStation={activeStation}
+              onSelectStation={onSelectStation}
+              frameImages={frameImages}
+              framePositions={framePositions}
+            />
+          </Suspense>
+        )}
 
         {/* Ultrawide Monitor */}
         <group position={[0, 1.42, -0.25]}>
@@ -1018,39 +1348,140 @@ function StudioRoom({
           />
         </group>
 
-        {/* Keyboard & Mouse */}
-        <RoundedBox args={[0.68, 0.025, 0.24]} radius={0.01} position={[-0.08, 0.92, 0.24]}>
-          <meshStandardMaterial color="#e2e8f0" emissive="#06B6D4" emissiveIntensity={0.35} />
-        </RoundedBox>
-        <RoundedBox args={[0.1, 0.03, 0.16]} radius={0.015} position={[0.42, 0.92, 0.24]}>
-          <meshStandardMaterial color="#06B6D4" emissive="#06B6D4" emissiveIntensity={0.4} />
+        {/* XL RGB Mousepad */}
+        <RoundedBox args={[1.18, 0.012, 0.44]} radius={0.004} position={[0.04, 0.909, 0.24]}>
+          <meshStandardMaterial
+            color="#0f172a"
+            emissive="#6366F1"
+            emissiveIntensity={0.22}
+            roughness={0.85}
+          />
         </RoundedBox>
 
-        {/* Perforated Glowing PC Tower */}
-        <group position={[0.52, 0.36, 0.12]}>
-          <RoundedBox args={[0.32, 0.64, 0.56]} radius={0.025}>
-            <meshStandardMaterial color="#1e293b" metalness={0.75} roughness={0.25} />
-          </RoundedBox>
-          <mesh position={[0, 0, 0.285]}>
-            <planeGeometry args={[0.24, 0.52]} />
-            <meshBasicMaterial color="#818cf8" transparent opacity={0.6} />
+        {/* Mechanical RGB Keyboard & Gaming Mouse */}
+        <RoundedBox args={[0.64, 0.026, 0.22]} radius={0.01} position={[-0.08, 0.928, 0.24]}>
+          <meshStandardMaterial color="#0f172a" emissive="#06B6D4" emissiveIntensity={0.75} />
+        </RoundedBox>
+        <RoundedBox args={[0.095, 0.032, 0.15]} radius={0.015} position={[0.42, 0.93, 0.24]}>
+          <meshStandardMaterial color="#1e293b" emissive="#EC4899" emissiveIntensity={0.75} />
+        </RoundedBox>
+
+        {/* Dual RGB Gaming Speakers */}
+        {[-0.92, 0.92].map((x, idx) => (
+          <group key={x} position={[x, 1.01, -0.18]} rotation={[0, idx === 0 ? 0.22 : -0.22, 0]}>
+            <RoundedBox args={[0.14, 0.22, 0.14]} radius={0.015}>
+              <meshStandardMaterial color="#111827" metalness={0.5} roughness={0.35} />
+            </RoundedBox>
+            <mesh position={[0, 0.03, 0.072]}>
+              <torusGeometry args={[0.042, 0.008, 12, 24]} />
+              <meshBasicMaterial color={idx === 0 ? "#06B6D4" : "#A855F7"} />
+            </mesh>
+            <mesh position={[0, -0.05, 0.072]}>
+              <torusGeometry args={[0.025, 0.006, 12, 24]} />
+              <meshBasicMaterial color="#EC4899" />
+            </mesh>
+          </group>
+        ))}
+
+        {/* RGB Headset Stand + Gaming Headphones (Left of Desk) */}
+        <group position={[-1.22, 0.905, 0.04]}>
+          <mesh position={[0, 0.012, 0]}>
+            <cylinderGeometry args={[0.08, 0.09, 0.024, 24]} />
+            <meshStandardMaterial color="#111827" emissive="#06B6D4" emissiveIntensity={0.55} />
           </mesh>
+          <mesh position={[0, 0.17, 0]}>
+            <cylinderGeometry args={[0.012, 0.012, 0.32, 12]} />
+            <meshStandardMaterial color="#334155" metalness={0.8} />
+          </mesh>
+          {/* Headband */}
+          <mesh position={[0, 0.32, 0]}>
+            <torusGeometry args={[0.085, 0.016, 12, 24, Math.PI]} />
+            <meshStandardMaterial color="#0f172a" emissive="#A855F7" emissiveIntensity={0.4} />
+          </mesh>
+          {/* Earcups */}
+          {[-0.085, 0.085].map((ex, i) => (
+            <mesh key={i} position={[ex, 0.27, 0]} rotation={[0, 0, Math.PI / 2]}>
+              <cylinderGeometry args={[0.045, 0.045, 0.032, 16]} />
+              <meshStandardMaterial color="#1e293b" emissive="#06B6D4" emissiveIntensity={0.65} />
+            </mesh>
+          ))}
         </group>
 
-        {/* Desk Chair */}
-        <group position={[-0.05, 0, 0.85]}>
-          <mesh position={[0, 0.45, 0]}>
-            <cylinderGeometry args={[0.24, 0.24, 0.07, 24]} />
-            <meshStandardMaterial color="#1e293b" roughness={0.55} />
+        {/* Showcase Tempered-Glass RGB Gaming PC Tower (On Right Side of Desk) */}
+        <group position={[1.22, 1.21, -0.04]}>
+          <RoundedBox args={[0.28, 0.6, 0.52]} radius={0.02}>
+            <meshStandardMaterial color="#0f172a" metalness={0.75} roughness={0.25} />
+          </RoundedBox>
+          {/* Front RGB Mesh & Glass Side Glow */}
+          <mesh position={[0, 0, 0.265]}>
+            <planeGeometry args={[0.22, 0.5]} />
+            <meshBasicMaterial color="#06B6D4" transparent opacity={0.45} />
           </mesh>
-          <mesh position={[0, 0.22, 0]}>
-            <cylinderGeometry args={[0.04, 0.04, 0.44, 12]} />
-            <meshStandardMaterial color="#64748b" metalness={0.8} />
+          <mesh position={[-0.142, 0, 0]} rotation={[0, -Math.PI / 2, 0]}>
+            <planeGeometry args={[0.42, 0.48]} />
+            <meshStandardMaterial
+              color="#020617"
+              emissive="#6366F1"
+              emissiveIntensity={0.3}
+              roughness={0.1}
+              metalness={0.9}
+            />
           </mesh>
+          {/* 3 Glowing RGB Cooling Fans */}
+          {[0.17, 0, -0.17].map((fy, fi) => (
+            <mesh key={fi} position={[0, fy, 0.268]}>
+              <torusGeometry args={[0.065, 0.01, 12, 24]} />
+              <meshBasicMaterial color={fi === 0 ? "#06B6D4" : fi === 1 ? "#A855F7" : "#EC4899"} />
+            </mesh>
+          ))}
+        </group>
+
+        {/* Racing-Style RGB Gaming Chair */}
+        <group position={[-0.05, 0, 0.88]} rotation={[0, 0.16, 0]}>
+          {/* 5-Star Base & Gas Lift */}
           <mesh position={[0, 0.04, 0]}>
-            <cylinderGeometry args={[0.28, 0.28, 0.04, 12]} />
-            <meshStandardMaterial color="#334155" metalness={0.7} />
+            <cylinderGeometry args={[0.3, 0.32, 0.04, 5]} />
+            <meshStandardMaterial color="#1e293b" metalness={0.75} roughness={0.3} />
           </mesh>
+          <mesh position={[0, 0.24, 0]}>
+            <cylinderGeometry args={[0.038, 0.042, 0.4, 12]} />
+            <meshStandardMaterial color="#475569" metalness={0.8} />
+          </mesh>
+          {/* Contoured Seat Cushion */}
+          <RoundedBox args={[0.52, 0.09, 0.5]} radius={0.03} position={[0, 0.46, 0]}>
+            <meshStandardMaterial color="#0f172a" roughness={0.6} />
+          </RoundedBox>
+          <mesh position={[0, 0.46, 0.252]}>
+            <boxGeometry args={[0.42, 0.02, 0.01]} />
+            <meshBasicMaterial color="#06B6D4" />
+          </mesh>
+          {/* Armrests */}
+          {[-0.29, 0.29].map((ax, i) => (
+            <group key={i} position={[ax, 0.56, 0]}>
+              <mesh position={[0, -0.05, 0]}>
+                <boxGeometry args={[0.04, 0.12, 0.04]} />
+                <meshStandardMaterial color="#334155" metalness={0.6} />
+              </mesh>
+              <RoundedBox args={[0.07, 0.035, 0.26]} radius={0.01} position={[0, 0.02, 0.02]}>
+                <meshStandardMaterial color="#1e293b" roughness={0.5} />
+              </RoundedBox>
+            </group>
+          ))}
+          {/* High Racing Backrest */}
+          <RoundedBox args={[0.48, 0.78, 0.09]} radius={0.035} position={[0, 0.86, 0.22]} rotation={[-0.08, 0, 0]}>
+            <meshStandardMaterial color="#0f172a" roughness={0.55} />
+          </RoundedBox>
+          {/* Neon Shoulder/Side Accent Strips on Backrest */}
+          {[-0.22, 0.22].map((bx, i) => (
+            <mesh key={i} position={[bx, 0.86, 0.17]} rotation={[-0.08, 0, 0]}>
+              <boxGeometry args={[0.025, 0.66, 0.015]} />
+              <meshBasicMaterial color={i === 0 ? "#06B6D4" : "#A855F7"} />
+            </mesh>
+          ))}
+          {/* Headrest Pillow */}
+          <RoundedBox args={[0.26, 0.14, 0.06]} radius={0.03} position={[0, 1.15, 0.15]}>
+            <meshStandardMaterial color="#1e293b" emissive="#6366F1" emissiveIntensity={0.25} />
+          </RoundedBox>
         </group>
       </group>
 
@@ -1190,16 +1621,19 @@ export function PortfolioWorld3D({
   onSelectStation,
   onSelectProject,
   hasModalOpen,
+  frameImages = [],
 }: {
   activeStation: StudioStation;
   onSelectStation: (s: StudioStation) => void;
   onSelectProject: (p: ProjectItem) => void;
   hasModalOpen: boolean;
+  frameImages?: string[];
 }) {
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
   const transitioningRef = useRef(false);
   const [viewport, setViewport] = useState({ width: 1280, height: 800 });
   const [lampOn, setLampOn] = useState(false);
+  const framePositions = useMemo(() => getWallFramePositions(frameImages.length), [frameImages.length]);
 
   useEffect(() => {
     const updateViewport = () => {
@@ -1287,6 +1721,8 @@ export function PortfolioWorld3D({
             lampOn={lampOn}
             onToggleLamp={() => setLampOn((prev) => !prev)}
             isMobile={isMobile}
+            frameImages={frameImages}
+            framePositions={framePositions}
           />
         </group>
 
@@ -1303,6 +1739,7 @@ export function PortfolioWorld3D({
           station={activeStation}
           aspect={aspect}
           fov={fov}
+          framePositions={framePositions}
           controlsRef={controlsRef}
           transitioningRef={transitioningRef}
         />

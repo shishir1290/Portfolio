@@ -186,7 +186,7 @@ export default function AboutSection() {
                     }}
                   >
                     <Image
-                      src="/images/profile/shishir-blazer.jpg"
+                      src="/images/frames/shishir-blazer.jpg"
                       alt="Md Sadmanur Islam Shishir - Full-Stack Web Developer Profile Photo"
                       width={60}
                       height={60}

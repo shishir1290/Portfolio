@@ -70,7 +70,7 @@ export const PERSONAL_INFO = {
   linkedin: "https://linkedin.com/in/shishir1290/",
   existingSite: "https://shishir1290.netlify.app/",
   cvPath: "/documents/CV.pdf",
-  profileImage: "/images/profile/shishir-blazer.jpg",
+  profileImage: "/images/frames/shishir-blazer.jpg",
   intro: [
     "I am a passionate Full Stack Developer focused on building modern, responsive, user-friendly, and scalable web applications. I enjoy solving real-world problems through technology and developing software experiences that combine performance, usability, and clean design.",
     "I work with modern frontend and backend technologies and continuously explore new tools, frameworks, and engineering approaches to improve my development skills.",

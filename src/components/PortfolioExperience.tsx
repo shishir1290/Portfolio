@@ -13,7 +13,7 @@ const PortfolioWorld3D = dynamic(
   { ssr: false }
 );
 
-export function PortfolioExperience() {
+export function PortfolioExperience({ frameImages = [] }: { frameImages?: string[] }) {
   const [viewMode, setViewMode] = useState<"3d" | "classic" | null>(null);
   const [station, setStation] = useState<StudioStation>("home");
   const [selectedProject, setSelectedProject] = useState<ProjectItem | null>(null);
@@ -42,6 +42,7 @@ export function PortfolioExperience() {
         onSelectStation={setStation}
         onSelectProject={setSelectedProject}
         hasModalOpen={Boolean(selectedProject)}
+        frameImages={frameImages}
       />
 
       {/* Single Floating Switch Button to Original Portfolio */}
